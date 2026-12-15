@@ -4,111 +4,116 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Outage Sentinel</title>
-  <link rel="icon" href="/static/microsoft.svg">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="icon" href="/static/mark.svg">
+  <!-- Loaded without blocking: this page has to open when the internet is down. -->
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..700&display=swap">
   <link rel="stylesheet" href="/static/styles.css">
+  <script type="importmap">{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
 </head>
-<body>
-  <div class="bg" aria-hidden="true"><div class="aurora a1"></div><div class="aurora a2"></div><div class="grid"></div></div>
+<body data-state="waiting">
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <div class="veil" aria-hidden="true"></div>
 
-  <header class="topbar">
-    <div class="brand">
-      <div class="logo"><img src="/static/microsoft.svg" alt="" width="18" height="18"></div>
-      <span class="brand-name">Outage<span>Sentinel</span></span>
-      <span class="live"><i></i>LIVE</span>
-    </div>
-    <div class="topbar-actions">
-      <span class="mono dim" id="lastCheck">connecting…</span>
-      <button class="btn ghost" id="simBtn">Simulate</button>
-      <button class="btn ghost icon" id="settingsBtn" title="Settings" aria-label="Settings">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-      </button>
-      <button class="btn primary" id="checkBtn"><span>Run check</span></button>
+  <header class="bar">
+    <p class="brand"><img src="/static/mark.svg" alt="" width="28" height="28">Outage Sentinel</p>
+    <div class="bar-actions">
+      <button type="button" id="logBtn">Incidents <span id="logCount"></span></button>
+      <button type="button" id="simBtn">Simulate</button>
+      <button type="button" id="settingsBtn">Settings</button>
     </div>
   </header>
 
-  <main class="wrap">
-    <section id="hero" class="hero ok">
-      <div class="orb"><div class="ring"></div><div class="ring r2"></div><div class="core" id="heroIcon">✓</div></div>
-      <div class="hero-text">
-        <p class="eyebrow" id="heroEyebrow">SYSTEM STATUS</p>
-        <h1 id="heroTitle">All systems operational</h1>
-        <p class="dim" id="heroSub">Monitoring services…</p>
+  <main>
+    <div class="status">
+      <h1 id="headline" aria-live="polite">Waiting for the first check</h1>
+      <p id="subline">Checking Microsoft services from this Mac.</p>
+      <div class="status-actions">
+        <button class="solid" id="checkBtn" type="button">Check now</button>
+        <button class="outline" id="endSim" type="button" hidden>End simulation</button>
       </div>
-      <div class="kpis">
-        <div class="kpi"><span class="k-label">Operational</span><b id="statUp">–</b></div>
-        <div class="kpi"><span class="k-label">Degraded</span><b id="statDeg" class="warn">–</b></div>
-        <div class="kpi"><span class="k-label">Outage</span><b id="statOut" class="bad">–</b></div>
-        <div class="kpi"><span class="k-label">Avg response</span><b id="statLat">–</b></div>
-      </div>
-    </section>
-
-    <div class="toolbar">
-      <nav class="regions" id="regions" aria-label="Region filter"></nav>
-      <label class="toggle"><input type="checkbox" id="watchedOnly"><span></span>Watched only</label>
     </div>
-
-    <div class="layout">
-      <section id="services" class="services"></section>
-
-      <aside class="side">
-        <div class="panel">
-          <div class="panel-head"><h3>Incidents</h3><span class="count" id="incCount">0</span></div>
-          <ul id="incidents" class="feed"></ul>
-        </div>
-        <div class="panel">
-          <div class="panel-head"><h3>Activity</h3><button class="link" id="clearLog">Clear</button></div>
-          <ul id="activity" class="feed"></ul>
-        </div>
-      </aside>
-    </div>
-    <footer class="foot mono dim">Probed from this machine · regional status reflects simulations only</footer>
+    <ul id="services" aria-label="Services"></ul>
   </main>
 
-  <dialog id="settingsDlg">
-    <form method="dialog" id="settingsForm">
-      <h3>Settings</h3>
-      <label class="row"><span>Automatic checks</span><input class="sw" type="checkbox" name="auto_check"></label>
-      <label class="row"><span>Check interval</span>
-        <select name="interval_seconds">
-          <option value="30">30 seconds</option><option value="60">1 minute</option>
-          <option value="120">2 minutes</option><option value="300">5 minutes</option>
-        </select>
-      </label>
-      <div class="sep"></div>
-      <label class="row"><span>macOS alerts <small>status changes only</small></span><input class="sw" type="checkbox" name="desktop_notifications"></label>
-      <label class="row"><span>Alert sound</span><input class="sw" type="checkbox" name="sound_alerts"></label>
-      <label class="row"><span>Alert on outages</span><input class="sw" type="checkbox" name="notify_on_outage"></label>
-      <label class="row"><span>Alert on degraded</span><input class="sw" type="checkbox" name="notify_on_degraded"></label>
+  <section class="detail" id="detail" aria-labelledby="dName" hidden>
+    <div class="detail-head">
+      <h2 id="dName"></h2>
+      <button type="button" class="icon" id="dClose" aria-label="Back to all services">
+        <svg width="18" height="18" viewBox="0 0 18 18" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 4 10 10M14 4 4 14"/></svg></button>
+    </div>
+    <p id="dInfo"></p>
+    <dl>
+      <div><dt>Latest</dt><dd id="dLatest"></dd></div>
+      <div><dt>Typical</dt><dd id="dTypical"></dd></div>
+      <div><dt>Slowest</dt><dd id="dSlowest"></dd></div>
+    </dl>
+    <div class="detail-actions">
+      <label class="check"><input type="checkbox" id="dAlerts"> Alerts</label>
+      <button type="button" class="outline" id="dCheck">Check again</button>
+      <a id="dOpen" class="solid" target="_blank" rel="noopener"></a>
+    </div>
+  </section>
+
+  <p class="hint" id="hint">Taller bars are slower. Drag to look around, or pick a service.</p>
+  <div id="tip" hidden></div>
+
+  <dialog id="logDlg" aria-labelledby="logTitle">
+    <div class="detail-head">
+      <h2 id="logTitle">Incidents</h2>
+      <button type="button" class="text-btn" id="clearLog" hidden>Clear resolved</button>
+    </div>
+    <ul id="incidents"></ul>
+    <div class="dlg-actions"><button class="solid" type="button" data-close>Close</button></div>
+  </dialog>
+
+  <dialog id="settingsDlg" aria-labelledby="setTitle">
+    <form id="settingsForm">
+      <h2 id="setTitle">Settings</h2>
+      <fieldset>
+        <legend>Checks</legend>
+        <label class="row">Check automatically <input type="checkbox" name="auto_check"></label>
+        <label class="row">Time between checks
+          <select name="interval_seconds">
+            <option value="30">30 seconds</option><option value="60">1 minute</option>
+            <option value="120">2 minutes</option><option value="300">5 minutes</option>
+          </select>
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend>Mac notifications</legend>
+        <p class="quiet">Sent once when a service changes status, for services with alerts on.</p>
+        <label class="row">Show notifications <input type="checkbox" name="desktop_notifications"></label>
+        <label class="row">When a service goes down <input type="checkbox" name="notify_on_outage"></label>
+        <label class="row">When a service is degraded <input type="checkbox" name="notify_on_degraded"></label>
+        <label class="row">Play a sound <input type="checkbox" name="sound_alerts"></label>
+      </fieldset>
       <div class="dlg-actions">
-        <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
-        <button class="btn primary" value="save">Save</button>
+        <button class="plain" type="button" data-close>Cancel</button>
+        <button class="solid" type="submit">Save settings</button>
       </div>
     </form>
   </dialog>
 
-  <dialog id="simDlg">
-    <form method="dialog" id="simForm">
-      <h3>Simulate incident</h3>
-      <p class="dim small">Test alerts. Simulated services skip live probes until resolved.</p>
-      <label class="row"><span>Service</span><select name="service_id" id="simService"></select></label>
-      <label class="row"><span>Region</span><select name="region_code" id="simRegion"></select></label>
-      <label class="row"><span>Status</span>
-        <select name="status">
-          <option value="outage">Outage</option><option value="degraded">Degraded</option><option value="operational">Resolve</option>
-        </select>
+  <dialog id="simDlg" aria-labelledby="simTitle">
+    <form id="simForm">
+      <h2 id="simTitle">Simulate outage</h2>
+      <p class="quiet">See how an outage looks and test your notifications. Live checks pause for this service until you end the simulation.</p>
+      <label class="row">Service <select name="service_id" id="simService"></select></label>
+      <label class="row">Region <select name="region_code" id="simRegion"></select></label>
+      <label class="row">Status
+        <select name="status"><option value="outage">Down</option><option value="degraded">Degraded</option></select>
       </label>
       <div class="dlg-actions">
-        <button class="btn ghost danger" value="reset" formnovalidate>Reset all</button>
-        <span class="spacer"></span>
-        <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
-        <button class="btn primary" value="apply">Apply</button>
+        <button class="plain" type="button" data-close>Cancel</button>
+        <button class="solid" type="submit">Start simulation</button>
       </div>
     </form>
   </dialog>
 
-  <div id="toasts" class="toasts" aria-live="polite"></div>
-  <script src="/static/app.js"></script>
+  <div id="toasts" role="status"></div>
+
+  <script type="module" src="/static/app.js"></script>
 </body>
 </html>

@@ -58,30 +58,18 @@ Direct links and real-time monitoring for the web editions of all key Microsoft 
 
 ---
 
-## 🎛️ Interactive Regional Features
+## The dashboard
 
-### 1. Regional Server Location Selector
-- Click any country pill in the top toolbar: **🇮🇳 India**, **🇦🇪 UAE**, **🇺🇸 USA**, **🇬🇧 UK**, etc.
-- The dashboard immediately filters latency, HTTP reachability, and incident telemetry to that specific country's data centers.
+- **Status at a glance**: the top of the page is blue when everything is up, amber when a service is degraded, red when one is down, and slate when status is unknown.
+- **3D response times**: each service is a lane and each bar is one check, newest at the front. Slower checks are taller; outages are red towers. Drag to look around, hover over a bar to read it, or pick a service to fly to its lane.
+- **Service details**: pick a service to see its latest, typical and slowest times, turn its alerts on or off, check it again, or open the app.
+- **History**: the last 60 readings per service are kept in `history.json`, so they survive a restart. Simulated readings aren't saved.
+- **3D library**: Three.js 0.170 loads from the jsDelivr CDN. If it can't load, the page shows flat charts instead.
+- **Incidents**: what went down, when, and for how long.
+- **Mac notifications**: sent by the server once per status change, after two failed checks in a row. The page never uses browser notifications or sounds.
+- **Simulate outage**: try out the alerts. Live checks pause for that service until you choose End simulation.
 
-### 2. Multi-Region Matrix View
-- Toggle between **"🗂️ Cards View"** and **"📊 Global Matrix View"**.
-- View a side-by-side comparative table showing all 10 web products across all 8 world regions with latency ($ms$) and operational health indicators.
-
-### 3. Multi-Channel Notification Engine
-- **Native macOS Desktop Notifications**: Backend fires notification banners into macOS Notification Center using `osascript`.
-- **Browser Web Notifications**: HTML5 system alerts with product badges.
-- **Synthesized Audio Sirens & Chimes**: Web Audio API tone generator (descending alarm for outages, harmonic triad for recovery, test pings).
-- **Urgent Top Banner**: Automatically appears when Teams Web or Outlook Web has an outage.
-
-### 4. Regional Outage Simulation & Chaos Lab
-Test the notification subsystem with specific regional outage presets:
-- 🇮🇳 **India**: *Teams Web App WebRTC Calling & Chat Disconnect*
-- 🇦🇪 **UAE**: *Outlook on the Web (OWA) 503 Gateway Timeout*
-- 🇺🇸 **USA**: *Entra ID Web Sign-In SSO & MFA Gateway Failure*
-- 🇬🇧 **UK**: *SharePoint Online & OneDrive Web Sync Latency*
-- **Custom Simulator**: Select any product + any country and trigger an outage on demand!
-- **Reset All to Normal**: Restores all services and plays the harmonic recovery chime.
+Live checks run only from the machine running `server.py`. Region statuses change only during a simulation.
 
 ---
 
@@ -104,12 +92,13 @@ Open **[http://localhost:8765](http://localhost:8765)** in your browser.
 
 ```
 microsoft-outage-monitor/
-├── server.py              # Python HTTP server, regional latency engine & macOS osascript notifications
+├── server.py              # Health checks, API and macOS notifications
 ├── run.sh                 # Launcher script
 ├── README.md              # Documentation
 └── static/
-    ├── index.html         # Modern SPA dashboard with Regional Toolbar & Matrix View
-    ├── styles.css         # Modern Fluent 2 / Dark UI design system
-    ├── app.js             # Web Audio synthesizer, multi-region state & notification dispatcher
-    └── microsoft.svg      # Microsoft brand vector asset
+    ├── index.html         # Page structure
+    ├── styles.css         # Styles, light and dark
+    ├── scene.js           # Three.js response-time scene
+    ├── app.js             # Rendering and controls
+    └── mark.svg           # App icon
 ```
