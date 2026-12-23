@@ -115,20 +115,36 @@ function mount(canvas: HTMLCanvasElement, keys: HTMLElement, first: Props) {
     last = 0,
     props = first,
     initialized = false;
+  const deck = keys.parentElement!;
   let layout = first.compact ? 1 : 0;
+  let origin = layout,
+    changedAt = -Infinity;
+  let bufferWidth = 0;
   function draw(time: number) {
     frame = 0;
     if (!canvas.isConnected || document.hidden) return;
     const still = reduce.matches || time >= settleAt;
     const blend = still ? 1 : 1 - Math.exp(-Math.min(50, time - last) / 80);
     last = time;
-    layout += ((props.compact ? 1 : 0) - layout) * blend;
-    const scale = 1 - 0.46 * layout;
+    // Drive the viewport and key positions from one interruptible timeline.
+    const progress = still ? 1 : clamp((time - changedAt) / 350);
+    const destination = props.compact ? 1 : 0;
+    layout =
+      origin +
+      (destination - origin) * progress * progress * (3 - 2 * progress);
+    // Move the two banks apart horizontally before merging their rows.
+    // Both directions follow the same path, including mid-flight reversals.
+    const spread = clamp(layout / 0.6);
+    const merge = clamp((layout - 0.57) / 0.43);
+    const scale = 1 - 0.46 * spread;
+    deck.style.setProperty("--key-scale", String(scale));
+    deck.style.setProperty("--label-opacity", String(clamp(1 - spread * 4)));
     const phase = clamp((time - sweepAt) / 800);
     rails.visible = layout < 0.5;
     tracer.visible = !still && phase < 1;
     tracer.position.x = phase * 920 - 460;
-    const height = 440 - 238 * layout;
+    const height = 440 - 66 * spread - 172 * merge;
+    deck.style.aspectRatio = "1000 / " + height;
     cam.top = height / 2;
     cam.bottom = -height / 2;
     cam.updateProjectionMatrix();
@@ -138,9 +154,9 @@ function mount(canvas: HTMLCanvasElement, keys: HTMLElement, first: Props) {
         const port = props.ports[i],
           failed = port.state === "Down" || port.state === "Slow";
         const hot = port.name === props.highlight;
-        const x = ((i % 5) - 2) * 190 * (1 - layout) + (i - 4.5) * 98 * layout;
+        const x = ((i % 5) - 2) * 190 * (1 - spread) + (i - 4.5) * 98 * spread;
         const sign = i < 5 ? -1 : 1;
-        const z = sign * 125 * (1 - layout) + 14;
+        const z = sign * 125 * (1 - merge) + 14;
         base.position.set(x, 0, z);
         base.scale.setScalar(scale);
         lead.position.set(x, 0.2, sign * 24);
@@ -176,8 +192,8 @@ function mount(canvas: HTMLCanvasElement, keys: HTMLElement, first: Props) {
         el.style.setProperty("--lift", labelOffset / 10 + "cqw");
         el.style.left = (position.x + 1) * 50 + "%";
         el.style.top = (1 - position.y) * 50 + "%";
-        el.style.width = 14 * scale + "%";
-        el.style.height = ((113 * scale) / height) * 100 + "%";
+        el.style.width = 14 * scale + 2 * merge + "%";
+        el.style.height = ((113 * scale + 28 * merge) / height) * 100 + "%";
       },
     );
     initialized = true;
@@ -195,8 +211,11 @@ function mount(canvas: HTMLCanvasElement, keys: HTMLElement, first: Props) {
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
     if (!w || !h) return;
+    // Reuse the drawing buffer while the deck folds.
+    if (bufferWidth === w) return;
+    bufferWidth = w;
     renderer.setPixelRatio(Math.min(2, devicePixelRatio));
-    renderer.setSize(w, h, false);
+    renderer.setSize(w, Math.ceil(w * 0.44), false);
     schedule();
   }
   const obs = new ResizeObserver(resize);
@@ -212,6 +231,10 @@ function mount(canvas: HTMLCanvasElement, keys: HTMLElement, first: Props) {
         next.round !== props.round ||
         next.checking !== props.checking ||
         next.ports.some((p, i) => p.state !== props.ports[i].state);
+      if (next.compact !== props.compact) {
+        origin = layout;
+        changedAt = performance.now();
+      }
       props = next;
       schedule(sweep);
     },

@@ -23,3 +23,4 @@ jobs:
           node frontend/test.mjs
           node frontend/terrain-test.mjs
           node frontend/console-test.mjs
+          node frontend/navigation-test.mjs

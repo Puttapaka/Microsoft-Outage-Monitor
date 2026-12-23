@@ -9,6 +9,7 @@ Before opening a pull request run these checks from the repository root.
 npm --prefix frontend run build
 node frontend/test.mjs
 node frontend/terrain-test.mjs
+node frontend/navigation-test.mjs
 node frontend/console-test.mjs
 ```
 
