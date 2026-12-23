@@ -41,8 +41,8 @@ function mount(canvas: HTMLCanvasElement, keys: HTMLElement, first: Props) {
   const cam = new T.OrthographicCamera(-500, 500, 220, -220, 1, 2400);
   cam.position.set(0, 800, 600);
   cam.lookAt(0, 0, 0);
-  scene.add(new T.HemisphereLight(0xffffff, 0xb7bcca, 1.62));
-  const sun = new T.DirectionalLight(0xfff9ea, 2.05);
+  scene.add(new T.HemisphereLight(0xffffff, 0xc6cbcc, 1.69));
+  const sun = new T.DirectionalLight(0xfffcf8, 1.86);
   sun.position.set(-350, 640, 180);
   scene.add(sun);
   const shapes = new Map<string, T.BufferGeometry>();
@@ -84,16 +84,16 @@ function mount(canvas: HTMLCanvasElement, keys: HTMLElement, first: Props) {
       key = new T.Group();
     scene.add(base);
     base.add(key);
-    block(base, 169, 10, 179, 0, -2, 0, "#101212", 10);
-    block(base, 161, 6, 169, 0, 4, 0, "#4d5251", 9);
+    block(base, 169, 10, 179, 0, -2, 0, "#0b0e0d", 7);
+    block(base, 161, 6, 169, 0, 4, 0, "#363d3b", 8);
     block(base, 155, 6, 163, 0, 8, 0, "#0b0c0c", 8);
     const rim = block(base, 149, 5, 158, 0, 11, 0, "#262c28", 6, false);
     block(key, 138, 23, 142, 0, -16, 0, "#333736", 7);
-    const side = block(key, 141, 22, 149, 0, -6, 0, "#a9aaa3", 8);
-    const cap = block(key, 138, 17, 145, 0, 4, 0, "#f6f6ef", 8);
-    const light = block(key, 74, 6, 5, 0, -7, 74, "#63efaa", 2, false);
-    block(key, 47, 2, 5, 0, 12, 58, "#585c59", 1, false);
-    const strip = block(key, 42, 2, 3, 0, 13, 58, "#63efaa", 1, false);
+    const side = block(key, 144, 22, 151, 0, -6, 0, "#a9aaa3", 10);
+    const cap = block(key, 140, 17, 147, 0, 4, 0, "#f6f6ef", 10);
+    const light = block(key, 58, 5, 5, 0, -7, 76, "#63efaa", 2, false);
+
+    const strip = block(key, 8, 2, 8, 51, 13, -49, "#63efaa", 1, false);
     const lead = block(scene, 3, 1, 46, 0, 0, 0, "#636864", 0, false);
     return {
       base,
@@ -110,7 +110,8 @@ function mount(canvas: HTMLCanvasElement, keys: HTMLElement, first: Props) {
   });
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   let frame = 0,
-    start = 0,
+    settleAt = 0,
+    sweepAt = -Infinity,
     last = 0,
     props = first,
     initialized = false;
@@ -118,13 +119,12 @@ function mount(canvas: HTMLCanvasElement, keys: HTMLElement, first: Props) {
   function draw(time: number) {
     frame = 0;
     if (!canvas.isConnected || document.hidden) return;
-    const elapsed = time - start;
-    const still = reduce.matches || elapsed > 1050;
+    const still = reduce.matches || time >= settleAt;
     const blend = still ? 1 : 1 - Math.exp(-Math.min(50, time - last) / 80);
     last = time;
     layout += ((props.compact ? 1 : 0) - layout) * blend;
     const scale = 1 - 0.46 * layout;
-    const phase = clamp(elapsed / 800);
+    const phase = clamp((time - sweepAt) / 800);
     rails.visible = layout < 0.5;
     tracer.visible = !still && phase < 1;
     tracer.position.x = phase * 920 - 460;
@@ -143,26 +143,20 @@ function mount(canvas: HTMLCanvasElement, keys: HTMLElement, first: Props) {
         const z = sign * 125 * (1 - layout) + 14;
         base.position.set(x, 0, z);
         base.scale.setScalar(scale);
-        lead.position.set(x, 0, sign * 24);
+        lead.position.set(x, 0.2, sign * 24);
         lead.visible = rails.visible;
-        const scan = still
-          ? 0
-          : Math.max(0, 1 - Math.abs(phase - ((i % 5) + 0.5) / 5) * 6);
-        const target =
-          (failed ? 22 : 36) +
-          (hot ? 14 : 0) +
-          (props.checking ? 5 : 0) -
-          scan * 6;
+        const rest = failed ? 22 : 36;
+        const target = rest + (hot ? 14 : 0) + (props.checking ? 5 : 0);
         key.position.y = initialized
           ? key.position.y + (target - key.position.y) * blend
           : target;
         const color = colors[port.state];
         light.material.color.set(color);
-        strip.material.color.set(color);
-        lead.material.color.set(
-          failed || hot || scan > 0.2 ? color : "#606965",
+        strip.material.color.set(
+          port.state === "Up" ? "#087b54" : failed ? "#742711" : "#767d78",
         );
-        rim.material.color.set(failed || hot || scan > 0.2 ? color : "#252a29");
+        lead.material.color.set(failed || hot ? color : "#606965");
+        rim.material.color.set(failed ? color : hot ? "#70cfa9" : "#171c1a");
         cap.material.color.set(
           port.state === "Down"
             ? "#ff522f"
@@ -172,12 +166,14 @@ function mount(canvas: HTMLCanvasElement, keys: HTMLElement, first: Props) {
                 ? "#ffffff"
                 : port.state === "Unknown"
                   ? "#aeb2b0"
-                  : "#e6e7df",
+                  : "#edeee9",
         );
-        side.material.color.set(failed ? "#98371b" : "#a1a49f");
-        position
-          .set(x, (key.position.y + 12) * scale, z - 2 * scale)
-          .project(cam);
+        side.material.color.set(failed ? "#98371b" : "#adb2ad");
+        // Keep the pointer target at rest. Only the printed legend follows the cap.
+        position.set(x, (rest + 12) * scale, z - 2 * scale).project(cam);
+        const labelOffset =
+          (rest - key.position.y) * scale * cam.matrixWorldInverse.elements[5];
+        el.style.setProperty("--lift", labelOffset / 10 + "cqw");
         el.style.left = (position.x + 1) * 50 + "%";
         el.style.top = (1 - position.y) * 50 + "%";
         el.style.width = 14 * scale + "%";
@@ -190,7 +186,9 @@ function mount(canvas: HTMLCanvasElement, keys: HTMLElement, first: Props) {
   }
   function schedule(sweep = false) {
     const t = performance.now();
-    start = t - (sweep ? 0 : 610);
+    // Pointer changes must never start or rewind the check indicator.
+    if (sweep) sweepAt = t;
+    settleAt = Math.max(t + 440, sweepAt + 820);
     if (!frame) frame = requestAnimationFrame(draw);
   }
   function resize() {
@@ -199,7 +197,7 @@ function mount(canvas: HTMLCanvasElement, keys: HTMLElement, first: Props) {
     if (!w || !h) return;
     renderer.setPixelRatio(Math.min(2, devicePixelRatio));
     renderer.setSize(w, h, false);
-    schedule(true);
+    schedule();
   }
   const obs = new ResizeObserver(resize);
   obs.observe(canvas);

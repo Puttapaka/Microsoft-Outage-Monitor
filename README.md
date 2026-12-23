@@ -2,11 +2,11 @@
 
 ![Version](https://img.shields.io/badge/version-2.0.0-7555ed) ![Local monitoring](https://img.shields.io/badge/monitor-local-16a886)
 
-Track ten Microsoft web endpoints from your own network. Review response times, investigate failures, and compare local results with optional remote probes.
+Track ten Microsoft web endpoints from your own network. Review response times, investigate failures, and compare local results with public probes in eight countries.
 
 ![Dashboard with service health, a response time plot and service index](docs/dashboard.png)
 
-[Mobile preview](docs/mobile.png) · [Outage preview with test data](docs/outage-example.png) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[Regions preview](docs/regions.png) · [Mobile preview](docs/mobile.png) · [Outage preview with test data](docs/outage-example.png) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## Start locally
 
@@ -32,7 +32,7 @@ Choose **Replay checks** from a recorded incident to review samples around the e
 
 - **Overview** shows the latest round. Click any row for a latency chart, HTTP evidence, incidents, alert preference and link to the service. The expand icon opens fullscreen command center mode. The availability strip shows the worst state in each of 48 time intervals. Pale bars indicate no observations.
 - **Analytics** compares means, P95, P99 and sampled availability over one hour, one day, a week or 30 days. Hover over the 48 heatmap cells for the worst state per interval. Charts downsample long ranges. Percentiles use all timed samples.
-- **Regions** shows eight optional agent locations. Drag the globe, hover over a marker or switch to 2D. An orange ring marks your selection. Green means a probe is reporting. Gray means there is no current report. **No data** means the location has never reported. **Report expired** means the last report is at least 150 seconds old. Neither label establishes an outage. Select a reporting location to compare HTTP results. Its readings populate the service keys unless a local incident or simulated failure takes priority.
+- **Regions** measures the selected Microsoft endpoint from eight countries using [Globalping](https://globalping.io/). Select a service from the menu, then a country to compare the public probe with this device. The globe highlights the selected location with an orange ring. The Globalping link opens the source record.
 - **Incidents** shows open incidents and recent transitions. The UI uses the latest 500 records. CSV export includes all records with Unix timestamps.
 - **Settings** lets you change the latency threshold, quiet hours and alert cooldown. Simulate an outage or slowdown to preview a state change. The simulation affects the displayed status across clients until ended or restarted. Real probes continue to drive history, incidents and alerts.
 
@@ -54,6 +54,14 @@ FastAPI checks ten public HTTPS URLs concurrently at startup and 60 seconds afte
 The first bad sample changes the row immediately. Two consecutive samples in the same failing state open an incident. A healthy response closes it. Uptime is the percentage of known samples that were reachable, including slow responses. The dashboard averages service percentages with observations. Empty periods and unknown results are excluded. A new installation has limited history even if the selector says 24 hours. SQLite retains up to 30 days of samples. Incidents and preferences persist separately.
 
 These checks cannot verify authenticated workflows such as sending a Teams message or prove a global outage. Compare the same endpoint across locations and review tenant health before drawing conclusions. The dashboard uses server-sent events with periodic refresh. It needs a running backend, so GitHub Pages alone cannot serve the monitor.
+
+## Public regional measurements
+
+Opening Regions requests one public HTTPS GET per country for the selected service. Only the fixed public endpoint, request options and country codes are submitted. The provider sees the requesting IP address and results can be public. No Microsoft sign-in or tenant credentials are included. Set GLOBALPING_ENABLED=0 in .env and restart to disable this feature.
+
+The server caches each service for 135 seconds. While Regions is visible, the client checks for updates every 15 seconds. Samples expire after 180 seconds. Public quotas are shared by IP, so frequent switching or multiple users can temporarily exhaust them. A failed request does not change the local incident log.
+
+A response or redirect establishes public web reachability from one probe at that instant. The city and network may change. Times include different network paths and measurement methods. A 4xx response is inconclusive, and one failed probe cannot establish a country-wide outage. Expand Private agents to compare fixed locations separately.
 
 ## Optional integrations
 

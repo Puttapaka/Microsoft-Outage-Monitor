@@ -16,10 +16,8 @@ import {
   X,
   Sun,
   Moon,
-  Broadcast as RadioTower,
   Flask as FlaskConical,
   ArrowUpRight,
-  Monitor,
   ShieldCheck,
 } from "@phosphor-icons/react";
 import { motion } from "motion/react";
@@ -55,6 +53,14 @@ type Config = {
   quietEnd: number;
   native: boolean;
   muted: string[];
+};
+type PublicSample = {
+  id: string;
+  t: number;
+  readings: Record<
+    string,
+    { city: string; code: number | null; ms: number | null }
+  >;
 };
 type Data = {
   items: Service[];
@@ -152,6 +158,27 @@ function App() {
     [error, warn] = useState("");
   const [browser, toggle] = useState(localStorage.alerts === "yes"),
     [now, tick] = useState(Date.now() / 1000);
+  const [target, chooseTarget] = useState("Teams");
+  const network = useQuery<PublicSample>({
+    queryKey: ["regional", target],
+    enabled: page === "Regions",
+    queryFn: async () => {
+      const r = await fetch(
+        "/api/regional?service=" + encodeURIComponent(target),
+        { method: "POST", headers: { "X-Sentinel": "1" } },
+      );
+      if (!r.ok)
+        throw Error(
+          r.status === 403
+            ? "Public probes disabled"
+            : "Probe request unavailable. Retrying automatically.",
+        );
+      return r.json();
+    },
+    staleTime: 10000,
+    refetchInterval: 15000,
+    retry: false,
+  });
   const {
     data: d,
     isError,
@@ -168,7 +195,7 @@ function App() {
   });
   useEffect(() => {
     const events = new EventSource("/api/events");
-    events.onmessage = () => client.invalidateQueries();
+    events.onmessage = () => client.invalidateQueries({ queryKey: ["status"] });
     const timer = setInterval(() => tick(Date.now() / 1000), 1000);
     const full = () => expand(!!document.fullscreenElement);
     document.addEventListener("fullscreenchange", full);
@@ -340,17 +367,38 @@ function App() {
   );
   const reported = Object.keys(fresh);
   const result = fresh[region];
-  const coverage = (n: string) =>
-    fresh[n] ? "Reporting" : n in reports ? "Report expired" : "No data";
+  const sample = network.data;
+  const age = sample ? Math.max(0, Math.floor(now - sample.t)) : 0;
+  const expired = age >= 180;
+  const readings = sample && !expired ? sample.readings : {};
+  const places = Object.keys(readings);
+  const local = items.find((i) => i.name === target)!;
+  const point = readings[region];
+  const peak = Math.max(1, ...Object.values(readings).map((v) => v.ms ?? 0));
+  const reach = (code: number | null) =>
+    !code
+      ? "No response"
+      : code >= 500
+        ? "Server error"
+        : code >= 400
+          ? "Inconclusive"
+          : "Reachable";
+  const good = places.filter((n) => reach(readings[n].code) === "Reachable");
   const globe = (
     <section className="card world">
       <div className="heading">
-        <h2>Probe network</h2>
-        <small>{reported.length} reporting</small>{" "}
+        <h2>{target}</h2>
+        <small>
+          {places.length
+            ? good.length + " / " + places.length + " reachable"
+            : network.isLoading
+              ? "Measuring…"
+              : "Awaiting results"}
+        </small>{" "}
       </div>
       <Suspense>
         <Globe
-          active={reported}
+          active={good}
           selected={region}
           light={light}
           open={(n) => {
@@ -358,33 +406,37 @@ function App() {
             nav("Regions");
           }}
           stats={Object.fromEntries(
-            Object.entries(fresh).map(([name, results]) => [
+            places.map((name) => [
               name,
-              ms(
-                avg(
-                  Object.values(results)
-                    .filter((v) => v.code > 0)
-                    .map((v) => v.ms),
-                ),
-              ),
+              readings[name].city +
+                " · " +
+                (readings[name].ms == null
+                  ? reach(readings[name].code)
+                  : ms(readings[name].ms)),
             ]),
           )}
         />
       </Suspense>
-      <div className="probe">
-        <Monitor />
+      <div className="sampleDetail">
         <div>
-          <b>Local probe</b>
-          <p>This device</p>
+          <small>{point?.city || region}</small>
+          <strong>{ms(point?.ms ?? null)}</strong>
+          <span>
+            {point
+              ? reach(point.code) + (point.code ? " · HTTP " + point.code : "")
+              : "Awaiting probe"}
+          </span>
         </div>
-        {badge(stale ? "Unknown" : "Up")}
+        <div>
+          <small>This device</small>
+          <strong>{ms(stale ? null : local.ms)}</strong>
+          <span>{stale ? "Waiting" : local.detail}</span>
+        </div>
       </div>
-      <div className="probe">
-        <RadioTower />
-        {reported.length
-          ? reported.length + " remote probes reporting"
-          : "Local checks only"}
-      </div>
+      <p className="sampleNote">
+        One public HTTPS check per country. Cities may change between rounds.
+        These checks measure public endpoints, not signed-in sessions.
+      </p>
     </section>
   );
   const metrics = [
@@ -438,6 +490,7 @@ function App() {
     state: state(i),
     reading: stale ? "—" : ms(i.ms),
   }));
+  const publicMode = page === "Regions" && !lead && !result;
   const projected =
     page === "Regions" && result && !lead
       ? items.map((i) => {
@@ -653,9 +706,10 @@ function App() {
                     Inspect {lead.name} <ArrowUpRight />
                   </button>
                   <button
-                    onClick={() =>
-                      nav(page === "Regions" ? "Incidents" : "Regions")
-                    }
+                    onClick={() => {
+                      chooseTarget(lead.name);
+                      nav(page === "Regions" ? "Incidents" : "Regions");
+                    }}
                   >
                     {page === "Regions" ? "View incidents" : "Check coverage"}
                   </button>
@@ -679,9 +733,9 @@ function App() {
                 round={last}
                 checking={busy}
                 compact={page !== "Overview"}
-                highlight={highlight}
+                highlight={highlight || (publicMode ? target : "")}
                 mark={mark}
-                open={show}
+                open={publicMode ? chooseTarget : show}
               />
             </Suspense>
             <div className="legend">
@@ -692,11 +746,19 @@ function App() {
                 </span>
               ) : (
                 <span>
-                  {busy ? "Checking endpoints…" : "Select a service to inspect"}
+                  {publicMode
+                    ? "Select a service to measure"
+                    : busy
+                      ? "Checking endpoints…"
+                      : "Select a service to inspect"}
                 </span>
               )}
               <span>
-                {ports === projected ? "Local HTTP" : region + " probe"}
+                {publicMode
+                  ? target + " / 8 locations"
+                  : ports === projected
+                    ? "Local HTTP"
+                    : region + " probe"}
               </span>
             </div>
           </div>
@@ -838,70 +900,135 @@ function App() {
             <div className="layout regions">
               {globe}
               <section className="card pad">
-                <h2>Regional coverage</h2>
-                <p>
-                  {reported.length
-                    ? "Select a reporting location to compare its checks with this device."
-                    : "No current reports from remote probes. The local probe cannot determine regional service health."}
-                </p>
-                <div className="countries">
-                  {countries.map((n) => (
-                    <button
-                      key={n}
-                      aria-pressed={region === n}
-                      onClick={() => select(n)}
-                    >
-                      <b>{n}</b>
-                      <small>{coverage(n)}</small>
-                    </button>
-                  ))}
+                <div className="regionalControls">
+                  <h2>Regional response</h2>
+                  <select
+                    aria-label="Regional service"
+                    value={target}
+                    onChange={(e) => chooseTarget(e.target.value)}
+                  >
+                    {items.map((i) => (
+                      <option key={i.name}>{i.name}</option>
+                    ))}
+                  </select>
                 </div>
-                <h2>{region}</h2>
-                {result ? (
-                  <>
-                    <p>
-                      Reported{" "}
-                      {reports[region] ? date(reports[region]) : "recently"}
-                    </p>
-                    {items.map((i) => {
-                      const v = result[i.name];
-                      return (
-                        <button
-                          key={i.name}
-                          className="compare"
-                          onPointerEnter={() => mark(i.name)}
-                          onPointerLeave={() => mark("")}
-                          onClick={() => show(i.name)}
+                <div className="sampleMeta" role="status">
+                  {sample ? (
+                    <a
+                      href={
+                        "https://api.globalping.io/v1/measurements/" +
+                        encodeURIComponent(sample.id)
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Globalping <ArrowUpRight />
+                    </a>
+                  ) : (
+                    <span>Globalping</span>
+                  )}
+                  <span>
+                    {network.isError
+                      ? network.error.message
+                      : expired
+                        ? "Sample expired"
+                        : !sample
+                          ? "Measuring 8 locations…"
+                          : age +
+                            "s ago · " +
+                            (age >= 135 ? "Refreshing…" : "135s interval")}
+                  </span>
+                </div>
+                <div className="countries">
+                  {countries.map((n) => {
+                    const v = readings[n];
+                    return (
+                      <button
+                        key={n}
+                        aria-pressed={region === n}
+                        onClick={() => select(n)}
+                      >
+                        <span>
+                          <b>{n}</b>
+                          <small>
+                            {v?.city ||
+                              (network.isLoading ? "Checking…" : "Unavailable")}
+                          </small>
+                        </span>
+                        <span className="meter" aria-hidden="true">
+                          <span
+                            style={{ width: ((v?.ms ?? 0) / peak) * 100 + "%" }}
+                          />
+                        </span>
+                        <span
+                          className={
+                            v
+                              ? v.code && v.code < 400
+                                ? "Up"
+                                : v.code && v.code < 500
+                                  ? "Slow"
+                                  : "Down"
+                              : "Unknown"
+                          }
                         >
-                          <b>{i.name}</b>
-                          <span>Local {stale ? "—" : ms(i.ms)}</span>
-                          <span>
-                            {v?.code
-                              ? "HTTP " + v.code + " · " + ms(v.ms)
-                              : "No response"}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </>
-                ) : (
+                          {v ? ms(v.ms) : "—"}
+                          <small>
+                            {v
+                              ? v.code
+                                ? "HTTP " + v.code
+                                : "No response"
+                              : ""}
+                          </small>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <details open={!!result || undefined}>
+                  <summary>
+                    Private agents · {reported.length} reporting
+                  </summary>
+                  {result ? (
+                    <>
+                      <p>
+                        {region} ·{" "}
+                        {reports[region] ? date(reports[region]) : "Reporting"}
+                      </p>
+                      {items.map((i) => {
+                        const v = result[i.name];
+                        return (
+                          <button
+                            key={i.name}
+                            className="compare"
+                            onPointerEnter={() => mark(i.name)}
+                            onPointerLeave={() => mark("")}
+                            onClick={() => show(i.name)}
+                          >
+                            <b>{i.name}</b>
+                            <span>Local {stale ? "—" : ms(i.ms)}</span>
+                            <span>
+                              {v?.code
+                                ? "HTTP " + v.code + " · " + ms(v.ms)
+                                : "No response"}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </>
+                  ) : (
+                    <p>
+                      {region in reports
+                        ? "Last report " +
+                          date(reports[region]) +
+                          ". No current measurements."
+                        : "No private agent in " +
+                          region +
+                          ". Public checks run independently."}
+                    </p>
+                  )}
                   <p>
-                    {region in reports
-                      ? "Last report " +
-                        date(reports[region]) +
-                        ". No current measurements."
-                      : "No probe has reported from " +
-                        region +
-                        ". Service health here is unknown."}
-                  </p>
-                )}
-                <details>
-                  <summary>How to add a location</summary>
-                  <p>
-                    Run the Sentinel agent on a trusted machine in {region}. Set
-                    AGENT_REGION to {region} and configure the shared key and
-                    SSH tunnel described in the README. Reports expire after 150
-                    seconds.
+                    To monitor all ten services from a fixed location, follow
+                    the agent instructions in the README.
                   </p>
                 </details>
                 <h2>Microsoft tenant health</h2>
@@ -1050,11 +1177,12 @@ function App() {
                           (fresh[n][selected.name]?.code || "No response"),
                       )
                       .join(" · ")
-                  : "Local probe only. Regional impact is unknown."}
+                  : "Local result. Check regional reachability separately."}
               </p>
               <button
                 className="box"
                 onClick={() => {
+                  chooseTarget(selected.name);
                   nav("Regions");
                   window.scrollTo(0, 0);
                 }}

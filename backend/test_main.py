@@ -72,3 +72,26 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         m.db.execute("update remote set t=0")
         self.assertFalse((await m.status())["regions"])
         self.assertEqual((await m.status())["lastReports"], {"India": 0})
+
+    async def test_public_regions(self):
+        from backend.regional import parse
+
+        data = parse(
+            {
+                "id": "test",
+                "createdAt": "2026-01-01T00:00:00Z",
+                "results": [
+                    {
+                        "probe": {"country": "AE", "city": "Dubai"},
+                        "result": {"statusCode": 302, "timings": {"total": 87.6}},
+                    },
+                    {
+                        "probe": {"country": "GB", "city": "London"},
+                        "result": {"status": "failed"},
+                    },
+                ],
+            }
+        )
+        self.assertEqual(data["readings"]["UAE"], dict(ms=88, code=302, city="Dubai"))
+        self.assertIsNone(data["readings"]["UK"]["ms"])
+        self.assertNotIn("India", data["readings"])

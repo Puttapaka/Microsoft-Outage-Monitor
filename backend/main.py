@@ -16,6 +16,7 @@ from pathlib import Path
 
 import httpx
 from dotenv import load_dotenv
+from backend.regional import COUNTRIES, regional
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -37,7 +38,7 @@ services = {
     "Power BI": "app.powerbi.com",
     "Defender": "security.microsoft.com",
 }
-regions = ["India", "UAE", "USA", "UK", "Germany", "Singapore", "Australia", "Japan"]
+regions = list(COUNTRIES.values())
 db = sqlite3.connect(
     env("SENTINEL_DB", str(ROOT / "sentinel.sqlite")), isolation_level=None
 )
@@ -236,6 +237,15 @@ async def guard(request: Request, call_next):
     if request.method == "POST" and request.headers.get("x-sentinel") != "1":
         return Response(status_code=403)
     return await call_next(request)
+
+
+@app.post("/api/regional")
+async def public_checks(service: str):
+    if service not in services:
+        raise HTTPException(400)
+    if env("GLOBALPING_ENABLED", "1") == "0":
+        raise HTTPException(403, "Public regional checks disabled")
+    return await regional(services[service])
 
 
 @app.post("/api/check")

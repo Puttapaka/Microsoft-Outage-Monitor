@@ -1195,8 +1195,9 @@ footer {
   font-weight: 700;
   letter-spacing: 0.08em;
 }
-.keycaps button:active {
-  transform: translate(-50%, -46%);
+.deck:not(.flat) .keycaps button > * {
+  pointer-events: none;
+  translate: 0 var(--lift, 0px);
 }
 .compact .keycaps :is(span, b) {
   display: none;
@@ -1466,4 +1467,129 @@ header.slow {
 }
 .returnToEvent.slow {
   color: #ffbc50;
+}
+.regions .pad {
+  padding: 0 0 0 12px;
+}
+.regionalControls,
+.sampleMeta,
+.sampleDetail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.regionalControls {
+  padding: 18px 0;
+}
+.regions .regionalControls h2 {
+  margin: 0;
+}
+.sampleMeta,
+.sampleNote,
+.sampleDetail span {
+  font: 500 11px/1.5 var(--mono);
+  color: var(--muted);
+}
+.sampleMeta a {
+  color: var(--fg);
+  gap: 4px;
+}
+.sampleMeta a svg {
+  width: 14px;
+}
+.sampleMeta span {
+  text-align: right;
+}
+.regions .countries {
+  grid-template-columns: 1fr;
+  margin-top: 12px;
+}
+.regions .countries button {
+  display: grid;
+  grid-template-columns: 26% 1fr 24%;
+  gap: 16px;
+  padding: 10px 14px;
+}
+.countries button > span {
+  display: grid;
+  gap: 2px;
+}
+.countries button > span:last-child {
+  text-align: right;
+  font: 500 13px var(--mono);
+}
+.countries .meter {
+  background: var(--hover);
+  height: 6px;
+}
+.countries .meter span {
+  background: #989e97;
+  transition: width 0.4s;
+}
+.countries button[aria-pressed="true"] .meter span {
+  background: var(--accent);
+}
+.countries button[aria-pressed="true"] .meter {
+  background: var(--line);
+}
+.sampleDetail {
+  border-block: 1px solid var(--line);
+  padding: 18px 0;
+}
+.sampleDetail div {
+  width: 50%;
+}
+.sampleDetail div + div {
+  padding-left: 24px;
+  border-left: 1px solid var(--line);
+}
+.sampleDetail strong {
+  display: block;
+  margin: 4px 0;
+}
+.sampleNote {
+  padding: 14px 0;
+}
+.regions .globe {
+  height: clamp(285px, 27vw, 420px);
+}
+.regions .sphere {
+  width: min(90%, clamp(258px, 25vw, 392px));
+}
+@media (max-width: 600px) {
+  .regions .pad {
+    padding: 0;
+  }
+  .regionalControls select {
+    max-width: 44%;
+  }
+  .sampleMeta {
+    font-size: 10px;
+  }
+}
+.deck:not(.compact) .keycaps button {
+  gap: 0.52cqw;
+  letter-spacing: -0.025em;
+  font-size: 1.63cqw;
+  font-weight: 620;
+}
+.keycaps button b {
+  font-size: 1.37cqw;
+  letter-spacing: -0.025em;
+  color: #424b47;
+}
+.keycaps button[data-state="Down"] b,
+.keycaps button[data-state="Slow"] b {
+  color: #251719;
+}
+.compact .keycaps button svg {
+  width: 3.5cqw;
+  height: 3.5cqw;
+}
+@media (max-width: 760px) {
+  .compact .keycaps button svg {
+    width: 4.4cqw;
+    height: 4.4cqw;
+  }
 }
