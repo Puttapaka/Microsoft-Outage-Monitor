@@ -146,13 +146,29 @@ function warmPage(name: string) {
   if (name === "Regions") void loadGlobe();
 }
 const glide = { duration: 0.32, ease: [0.22, 1, 0.36, 1] as const };
+// The outgoing surface contracts toward the shared boundary and the
+// incoming surface opens from it. Keep the live console outside this mask.
+const closed = (step: number) =>
+  step > 0
+    ? "inset(0% 0% 0% 100% round 120px)"
+    : "inset(0% 100% 0% 0% round 120px)";
 const panels = {
-  enter: (step: number) => ({ opacity: 0, x: step * 20 }),
-  visible: { opacity: 1, x: 0, transition: { ...glide, delay: 0.055 } },
+  enter: (step: number) => ({
+    clipPath: closed(step),
+    scale: 0.976,
+    opacity: 1,
+  }),
+  visible: {
+    clipPath: "inset(0% 0% 0% 0% round 0px)",
+    scale: 1,
+    opacity: 1,
+    transition: { duration: 0.46, ease: [0.58, 0, 0.21, 1] as const },
+  },
   leave: (step: number) => ({
-    opacity: 0,
-    x: -step * 12,
-    transition: { duration: 0.125, ease: "easeOut" as const },
+    clipPath: closed(-step),
+    scale: 0.976,
+    opacity: 0.35,
+    transition: { duration: 0.42, ease: [0.58, 0, 0.21, 1] as const },
   }),
 };
 function App() {
@@ -188,7 +204,7 @@ function App() {
     if (previous === height) return;
     const animation = el.animate(
       [{ height: previous + "px" }, { height: height + "px" }],
-      { duration: 350, easing: "cubic-bezier(.22,1,.36,1)" },
+      { duration: 470, easing: "cubic-bezier(.22,1,.36,1)" },
     );
     return () => animation.cancel();
   }, [page, reduced]);
@@ -533,6 +549,8 @@ function App() {
         : "normal";
   const ports = items.map((i) => ({
     name: i.name,
+    latency: stale ? 0 : (i.ms ?? 0),
+    events: recent.filter((e) => e.name === i.name).length,
     state: state(i),
     reading: stale ? "—" : ms(i.ms),
   }));
@@ -804,6 +822,7 @@ function App() {
           <div className="rig">
             <Suspense fallback={<p>Connecting services…</p>}>
               <Deck
+                page={page}
                 ports={projected}
                 round={last}
                 checking={busy}
@@ -817,7 +836,12 @@ function App() {
               {hovered ? (
                 <span>
                   {hovered.name} · {hovered.state} ·{" "}
-                  {sim === hovered.name ? "Simulation" : hovered.reading}
+                  {sim === hovered.name
+                    ? "Simulation"
+                    : page === "Incidents"
+                      ? recent.filter((i) => i.name === hovered.name).length +
+                        " in range"
+                      : hovered.reading}
                 </span>
               ) : (
                 <span>
@@ -832,7 +856,11 @@ function App() {
                 {publicMode
                   ? target + " / 8 locations"
                   : ports === projected
-                    ? "Local HTTP"
+                    ? page === "Analytics"
+                      ? "Height · latency"
+                      : page === "Incidents"
+                        ? "Ticks · incidents"
+                        : "Local HTTP"
                     : region + " probe"}
               </span>
             </div>

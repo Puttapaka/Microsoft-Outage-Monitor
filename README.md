@@ -22,7 +22,7 @@ With Docker and a recent Compose v2 you can instead run `docker compose up --bui
 
 ## Service console
 
-The Three.js console shows one key per service. Hover or focus a key to read its measurement. Select it for details. The keys fold into a strip on secondary views. A keyboard-accessible HTML layout takes over without WebGL2.
+The Three.js console shows one key per service. Hover or focus a key to read its measurement. Select it for details. The same keys move between a grid on Overview, a relative latency profile on Analytics, two arcs around a wireframe globe on Regions and an incident ruler on Incidents. Analytics uses square-root scaling. The ruler follows service order and its ticks grow with the number of incidents started in range, up to five. Reduced motion skips the morph. A keyboard-accessible HTML layout takes over without WebGL2.
 
 The first failed check changes the console immediately. Amber indicates a slow response. Red indicates an unreachable endpoint. A second consecutive failure in the same state opens an incident and starts the incident timer. If measurements stop, a pending state preserves the open incident. A successful check closes it and briefly shows recovery. The simulation control previews these visual changes without writing artificial measurements or incidents.
 

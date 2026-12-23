@@ -24,7 +24,7 @@ try {
     await p.setViewportSize({ width, height: 900 });
     for (const name of ["Overview", "Analytics", "Regions", "Incidents"]) {
       await click(name);
-      await p.waitForTimeout(520);
+      await p.waitForTimeout(700);
       const info = await p.evaluate(() => {
         const rect = (s) => document.querySelector(s).getBoundingClientRect();
         return [

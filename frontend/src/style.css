@@ -1700,3 +1700,31 @@ nav button:focus-visible,
     transition: none;
   }
 }
+.pagePanel {
+  transform-origin: 50% 0;
+}
+.pageWindow > .pagePanel:not(:last-child) {
+  pointer-events: none;
+}
+.deck.compact,
+.console.short .deck.compact {
+  aspect-ratio: 1000/242;
+}
+.deck:not(.flat) .keycaps button svg {
+  flex-shrink: 0;
+  transition: none;
+}
+@media (min-width: 761px) {
+  .deck:not(.flat) .keycaps button svg {
+    width: var(--icon-size, 3.5cqw);
+    height: var(--icon-size, 3.5cqw);
+  }
+  .deck:not(.flat):not(.compact) .keycaps button {
+    gap: calc(0.52cqw * var(--label-opacity, 1));
+  }
+  .deck:not(.flat):not(.compact) .keycaps button :is(span, b) {
+    min-height: 0;
+    max-height: calc(2cqw * var(--label-opacity, 1));
+    overflow: clip;
+  }
+}

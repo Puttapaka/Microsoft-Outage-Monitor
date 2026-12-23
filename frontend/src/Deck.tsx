@@ -3,7 +3,14 @@ import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { AppIcon } from "./Icons";
 
-type Port = { name: string; state: string; reading: string };
+import { contours } from "./Contours";
+type Port = {
+  latency?: number;
+  events?: number;
+  name: string;
+  state: string;
+  reading: string;
+};
 type Props = {
   ports: Port[];
   highlight: string;
@@ -11,6 +18,7 @@ type Props = {
   open: (name: string) => void;
   checking: boolean;
   compact: boolean;
+  page?: string;
   round: number;
 };
 const colors: Record<string, string> = {
@@ -38,6 +46,7 @@ function mount(canvas: HTMLCanvasElement, keys: HTMLElement, first: Props) {
     alpha: true,
   });
   const scene = new T.Scene();
+  const ink = contours(scene);
   const cam = new T.OrthographicCamera(-500, 500, 220, -220, 1, 2400);
   cam.position.set(0, 800, 600);
   cam.lookAt(0, 0, 0);
@@ -116,6 +125,15 @@ function mount(canvas: HTMLCanvasElement, keys: HTMLElement, first: Props) {
     props = first,
     initialized = false;
   const deck = keys.parentElement!;
+  const destination = (p: Props) =>
+    new T.Vector3(
+      +(p.page === "Analytics"),
+      +(p.page === "Regions"),
+      +(p.page === "Incidents"),
+    );
+  const shape = destination(first),
+    source = shape.clone();
+  let goal = shape.clone();
   let layout = first.compact ? 1 : 0;
   let origin = layout,
     changedAt = -Infinity;
@@ -127,7 +145,12 @@ function mount(canvas: HTMLCanvasElement, keys: HTMLElement, first: Props) {
     const blend = still ? 1 : 1 - Math.exp(-Math.min(50, time - last) / 80);
     last = time;
     // Drive the viewport and key positions from one interruptible timeline.
-    const progress = still ? 1 : clamp((time - changedAt) / 350);
+    const progress = still ? 1 : clamp((time - changedAt) / 470);
+    const ease = progress * progress * (3 - 2 * progress);
+    shape.lerpVectors(source, goal, ease);
+    const peak = Math.max(1, ...props.ports.map((p) => p.latency || 0));
+    const levels = props.ports.map((p) => Math.sqrt((p.latency || 0) / peak));
+    const events = props.ports.map((p) => p.events || 0);
     const destination = props.compact ? 1 : 0;
     layout =
       origin +
@@ -136,14 +159,21 @@ function mount(canvas: HTMLCanvasElement, keys: HTMLElement, first: Props) {
     // Both directions follow the same path, including mid-flight reversals.
     const spread = clamp(layout / 0.6);
     const merge = clamp((layout - 0.57) / 0.43);
-    const scale = 1 - 0.46 * spread;
+    // Unfold the destination only once the two banks clear each other.
+    const a = shape.x * merge,
+      r = shape.y * merge,
+      t = shape.z * merge;
+    const scale = 1 - 0.46 * spread - 0.09 * r;
+    ink.draw(a, r, t, levels, events);
     deck.style.setProperty("--key-scale", String(scale));
-    deck.style.setProperty("--label-opacity", String(clamp(1 - spread * 4)));
+    const labels = clamp(1 - spread * 4);
+    deck.style.setProperty("--label-opacity", String(labels));
+    deck.style.setProperty("--icon-size", 3.5 + labels * 1.1 + "cqw");
     const phase = clamp((time - sweepAt) / 800);
     rails.visible = layout < 0.5;
     tracer.visible = !still && phase < 1;
     tracer.position.x = phase * 920 - 460;
-    const height = 440 - 66 * spread - 172 * merge;
+    const height = 440 - 66 * spread - 132 * merge;
     deck.style.aspectRatio = "1000 / " + height;
     cam.top = height / 2;
     cam.bottom = -height / 2;
@@ -154,9 +184,19 @@ function mount(canvas: HTMLCanvasElement, keys: HTMLElement, first: Props) {
         const port = props.ports[i],
           failed = port.state === "Down" || port.state === "Slow";
         const hot = port.name === props.highlight;
-        const x = ((i % 5) - 2) * 190 * (1 - spread) + (i - 4.5) * 98 * spread;
+        const column = (i - 4.5) * 98;
+        const wing =
+          Math.sign(i - 4.5) * (133 + (Math.abs(i - 4.5) - 0.5) * 83);
+        const x =
+          ((i % 5) - 2) * 190 * (1 - spread) +
+          column * spread +
+          r * (wing - column);
         const sign = i < 5 ? -1 : 1;
-        const z = sign * 125 * (1 - merge) + 14;
+        const lift =
+          a * (levels[i] * 103 - 50) +
+          r * (42 - 6 * Math.pow(Math.abs(i - 4.5) - 2.5, 2) * 3) +
+          t * 20;
+        const z = sign * 125 * (1 - merge) + 14 - lift / 0.8;
         base.position.set(x, 0, z);
         base.scale.setScalar(scale);
         lead.position.set(x, 0.2, sign * 24);
@@ -204,7 +244,7 @@ function mount(canvas: HTMLCanvasElement, keys: HTMLElement, first: Props) {
     const t = performance.now();
     // Pointer changes must never start or rewind the check indicator.
     if (sweep) sweepAt = t;
-    settleAt = Math.max(t + 440, sweepAt + 820);
+    settleAt = Math.max(t + 440, changedAt + 480, sweepAt + 820);
     if (!frame) frame = requestAnimationFrame(draw);
   }
   function resize() {
@@ -231,7 +271,9 @@ function mount(canvas: HTMLCanvasElement, keys: HTMLElement, first: Props) {
         next.round !== props.round ||
         next.checking !== props.checking ||
         next.ports.some((p, i) => p.state !== props.ports[i].state);
-      if (next.compact !== props.compact) {
+      if (next.page !== props.page || next.compact !== props.compact) {
+        source.copy(shape);
+        goal = destination(next);
         origin = layout;
         changedAt = performance.now();
       }
@@ -246,6 +288,7 @@ function mount(canvas: HTMLCanvasElement, keys: HTMLElement, first: Props) {
         if (obj instanceof T.Mesh) obj.material.dispose();
       });
       shapes.forEach((g) => g.dispose());
+      ink.dispose();
       renderer.dispose();
     },
   };
@@ -257,7 +300,9 @@ export default function Deck(props: Props) {
   const model = useRef<ReturnType<typeof mount>>(null);
   const [flat, fallback] = useState(false);
   const { ports, highlight, mark, open, checking, compact, round } = props;
-  const states = ports.map((p) => p.state).join();
+  const states = ports
+    .map((p) => [p.state, p.latency, p.events].join(":"))
+    .join();
   useLayoutEffect(() => {
     const el = canvas.current!;
     const lost = () => fallback(true);
@@ -275,9 +320,10 @@ export default function Deck(props: Props) {
   }, []);
   useLayoutEffect(() => {
     model.current?.update(props);
-  }, [highlight, checking, compact, round, states]);
+  }, [highlight, checking, compact, round, states, props.page]);
   return (
     <div
+      data-view={props.page}
       className={"deck" + (flat ? " flat" : "") + (compact ? " compact" : "")}
     >
       <canvas ref={canvas} aria-hidden="true" />
