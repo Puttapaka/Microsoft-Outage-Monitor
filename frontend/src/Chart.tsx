@@ -26,7 +26,7 @@ export default function Chart({
           name: "Response (ms)",
           data: series.map(([t, v]) => [t * 1000, v]),
           showSymbol: series.length < 10,
-          color: "#9381ff",
+          color: "#ec552d",
           areaStyle: { opacity: 0.12 },
         },
       ],

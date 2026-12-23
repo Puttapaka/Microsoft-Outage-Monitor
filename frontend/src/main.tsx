@@ -6,33 +6,28 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import {
-  Activity,
-  LayoutDashboard,
-  ChartNoAxesCombined,
-  Globe2,
-  TriangleAlert,
   Bell,
-  Settings,
-  RefreshCw,
-  ChevronRight,
-  Maximize,
-  Minimize,
-  Search,
+  Gear as Settings,
+  ArrowsClockwise as RefreshCw,
+  CaretRight as ChevronRight,
+  CornersOut as Maximize,
+  CornersIn as Minimize,
+  MagnifyingGlass as Search,
   X,
   Sun,
   Moon,
-  RadioTower,
-  FlaskConical,
+  Broadcast as RadioTower,
+  Flask as FlaskConical,
   ArrowUpRight,
-  Check,
   Monitor,
   ShieldCheck,
-} from "lucide-react";
+} from "@phosphor-icons/react";
 import { motion } from "motion/react";
 import * as Dialog from "@radix-ui/react-dialog";
-import "@fontsource-variable/inter";
+import "@fontsource-variable/geist";
+import "@fontsource/ibm-plex-mono/500.css";
 import "./style.css";
-import Landscape from "./Landscape";
+import Relief from "./Relief";
 import { AppIcon } from "./Icons";
 const Globe = lazy(() => import("./Globe"));
 const Chart = lazy(() => import("./Chart"));
@@ -95,7 +90,11 @@ function Spark({ item }: { item: Service }) {
   const vs = item.series.slice(-48).map((x) => x[1]);
   const max = Math.max(...vs.map((x) => x ?? 0), 1);
   return (
-    <svg className={"spark " + item.state} viewBox="0 0 112 30">
+    <svg
+      preserveAspectRatio="none"
+      className={"spark " + item.state}
+      viewBox="0 0 112 30"
+    >
       <path
         fill="none"
         stroke="currentColor"
@@ -130,7 +129,7 @@ function App() {
     [hours, range] = useState(24),
     [q, search] = useState(""),
     [region, select] = useState("India");
-  const [light, theme] = useState(localStorage.theme === "light"),
+  const [light, theme] = useState(localStorage.theme !== "dark"),
     [wide, expand] = useState(false),
     [busy, spin] = useState(false),
     [error, warn] = useState("");
@@ -348,26 +347,25 @@ function App() {
       <header>
         <div className="wrap flex items-center justify-between">
           <button className="brand" onClick={() => nav("Overview")}>
-            <span>
-              <Activity size={24} />
-            </span>
+            <svg width="38" height="34" viewBox="0 0 38 34" aria-hidden="true">
+              {[0, 1, 2, 3].map((j) => (
+                <path
+                  key={j}
+                  fill="currentColor"
+                  d={"M" + j * 8 + " 31l10 -28h6l-10 28z"}
+                />
+              ))}
+            </svg>
             Outage Sentinel
           </button>
           <nav>
-            {tabs.map((name, i) => {
-              const Icon = [
-                LayoutDashboard,
-                ChartNoAxesCombined,
-                Globe2,
-                TriangleAlert,
-              ][i];
+            {tabs.map((name) => {
               return (
                 <button
                   key={name}
                   className={page === name ? "chosen" : ""}
                   onClick={() => nav(name)}
                 >
-                  <Icon />
                   {name}
                 </button>
               );
@@ -407,7 +405,7 @@ function App() {
         )}
         {error && <p role="alert">{error}</p>}
         <div className="title">
-          <h1>{page === "Overview" ? "Service overview" : page}</h1>
+          <h1>{page === "Overview" ? "Microsoft 365" : page}</h1>
           <div className="tools">
             {page === "Overview" && (
               <span className={"live " + (stale ? "Unknown" : "Up")}>
@@ -445,35 +443,33 @@ function App() {
           </div>
         </div>
         <motion.div
-          initial={{ opacity: 0, y: 5 }}
+          initial={
+            matchMedia("(prefers-reduced-motion: reduce)").matches
+              ? false
+              : { opacity: 0, y: 5 }
+          }
           animate={{ opacity: 1, y: 0 }}
           key={page}
         >
           {page === "Overview" && (
             <>
               <section className={issues.length ? "hero affected" : "hero"}>
-                <Landscape />
                 <div className="copy">
-                  <div className="eyebrow">
-                    <AppIcon name="Windows" /> MICROSOFT 365
-                  </div>
                   <h2 aria-live="polite">
-                    <span
-                      className={
-                        "beacon " +
-                        (issues.length ? "Down" : unknown ? "Slow" : "Up")
-                      }
-                    >
-                      {issues.length || unknown ? <Activity /> : <Check />}
-                    </span>
-                    {issues.length
-                      ? issues.length +
-                        " service" +
-                        (issues.length > 1 ? "s" : "") +
-                        " affected"
-                      : unknown
-                        ? "Health unconfirmed"
-                        : "All systems operational"}
+                    {issues.length ? (
+                      issues.length +
+                      " service" +
+                      (issues.length > 1 ? "s" : "") +
+                      " affected"
+                    ) : unknown ? (
+                      "Health unconfirmed"
+                    ) : (
+                      <>
+                        All systems
+                        <br />
+                        operational<span>.</span>
+                      </>
+                    )}
                   </h2>
                   <p>
                     {last
@@ -481,24 +477,27 @@ function App() {
                         Math.max(0, Math.floor(now - last)) +
                         "s ago"
                       : "Waiting for first check"}
-                    　·　Local probe
+                    {" · Local probe"}
                   </p>
-                  <div className="metrics">
-                    {metrics.map(([k, v]) => (
-                      <div key={k}>
-                        <small>{k}</small>
-                        <strong>{v}</strong>
-                      </div>
-                    ))}
-                  </div>
                 </div>
+                {stale ? (
+                  <p className="pending">Waiting for fresh response times</p>
+                ) : (
+                  <Relief items={items} open={show} />
+                )}
               </section>
+              <div className="metrics">
+                {metrics.map(([k, v]) => (
+                  <div key={k}>
+                    <small>{k}</small>
+                    <strong>{v}</strong>
+                  </div>
+                ))}
+              </div>
               <div className="layout">
                 <section className="card services">
                   <div className="heading">
-                    <h2>
-                      Monitored services <em>{items.length}</em>
-                    </h2>
+                    <h2>Service index</h2>
                     <label className="search">
                       <Search />
                       <input
@@ -509,11 +508,16 @@ function App() {
                     </label>
                   </div>
                   <div className="line labels">
+                    <span>№</span>
                     <span>Service</span>
                     <span>Status</span>
+                    <span>
+                      Availability /{" "}
+                      {hours >= 168 ? hours / 24 + "d" : hours + "h"}
+                    </span>
                     <span>Latency</span>
                     <span>Uptime</span>
-                    <span>Trend</span>
+                    <span>Response trend</span>
                   </div>
                   {items
                     .filter((i) =>
@@ -529,11 +533,27 @@ function App() {
                         className={issues.includes(i) ? "line failed" : "line"}
                         onClick={() => show(i.name)}
                       >
+                        <small>
+                          {String(items.indexOf(i) + 1).padStart(2, "0")}
+                        </small>
                         <b>
                           <AppIcon name={i.name} />
                           {i.name}
                         </b>
                         {badge(state(i))}
+                        <span className="strip">
+                          {i.heat.map((v, j) => (
+                            <span
+                              key={j}
+                              className={v || "blank"}
+                              title={
+                                date(now - hours * 3600 + j * hours * 75) +
+                                " · " +
+                                (v || "No samples")
+                              }
+                            />
+                          ))}
+                        </span>
                         <span>{stale ? "—" : ms(i.ms)}</span>
                         <span>{pct(i.uptime)}</span>
                         <Spark item={i} />
@@ -545,7 +565,6 @@ function App() {
                   ) && <p className="empty">No matching services</p>}
                 </section>
                 <aside>
-                  {globe}
                   <section className="card">
                     <div className="heading">
                       <h2>Recent incidents</h2>

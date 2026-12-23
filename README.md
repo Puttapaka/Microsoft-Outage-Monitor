@@ -4,7 +4,7 @@
 
 Track ten Microsoft web endpoints from your own network. Review response times, investigate failures, and compare local results with optional remote probes.
 
-![Dashboard with service health, latency trends and probe globe](docs/dashboard.png)
+![Dashboard with service health, a response time plot and service index](docs/dashboard.png)
 
 [Mobile preview](docs/mobile.png) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
@@ -22,9 +22,9 @@ With Docker and a recent Compose v2 you can instead run `docker compose up --bui
 
 ## Explore
 
-- **Overview** shows the latest round. Click any row for a latency chart, HTTP evidence, incidents, alert preference and link to the service. The expand icon opens fullscreen command center mode.
+- **Overview** shows the latest round. Click any row for a latency chart, HTTP evidence, incidents, alert preference and link to the service. The expand icon opens fullscreen command center mode. Each line in the plot connects services in index order for one sample, with up to 32 samples shown. The latest is orange. Height uses a square-root scale. Hover or focus a numbered point to read the exact value, then select it to inspect the service. The availability strip shows the worst state in each of 48 time intervals. Pale bars indicate no observations.
 - **Analytics** compares means, P95, P99 and sampled availability over one hour, one day, a week or 30 days. Hover over the 48 heatmap cells for the worst state per interval. Charts downsample long ranges. Percentiles use all timed samples.
-- **Regions** shows eight optional agent locations. Drag the globe, hover over a marker or switch to 2D. Amber indicates an unconnected location. Green indicates a reporting agent. Select a country to read its HTTP results.
+- **Regions** shows eight optional agent locations. Drag the globe, hover over a marker or switch to 2D. Orange indicates an unconnected location. Green indicates a reporting agent. Select a country to read its HTTP results.
 - **Incidents** shows open incidents and recent transitions. The UI uses the latest 500 records. CSV export includes all records with Unix timestamps.
 - **Settings** lets you change the latency threshold, quiet hours and alert cooldown. Simulate an outage or slowdown to preview a state change. The simulation affects the displayed status across clients until ended or restarted. Real probes continue to drive history, incidents and alerts.
 
@@ -68,6 +68,6 @@ On the remote host run `python -m backend.agent` from the project root with the 
 - **No measurements** — check connectivity, DNS, firewall and certificate trust from the host running the backend. Inspect the service detail for the response or error.
 - **Port busy** — try `PORT=8001 ./run.sh`.
 - **Missing globe** — enable WebGL 2 or use the flat map.
-- **Development** — the React and TypeScript UI uses Vite, Tailwind, Radix Dialog, TanStack Query, Motion, Lucide, ECharts and React Three Fiber. The globe uses world-atlas land geometry. Inter is served locally. The previous version remains available at commit 41301b3. Its server.py, static assets and ignored history.json are independent of v2.
+- **Development** — the React and TypeScript UI uses Vite, Tailwind, Radix Dialog, TanStack Query, Motion, Phosphor, ECharts and React Three Fiber. The globe uses world-atlas land geometry. Geist and IBM Plex Mono are served locally. The previous version remains available at commit 41301b3. Its server.py, static assets and ignored history.json are independent of v2.
 
 Independent project. Microsoft and its product names belong to their respective owners. Service icons are illustrative.

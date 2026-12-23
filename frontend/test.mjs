@@ -18,14 +18,28 @@ try {
   await page.locator(".line b").first().waitFor();
   await page.waitForTimeout(1400);
   await page.screenshot({ path: "/tmp/sentinel.png", fullPage: true });
+  await page.locator(".relief g").first().focus();
+  await page.keyboard.press("Enter");
+  await page.locator(".dialog canvas").waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByTitle("Theme").click();
+  await page.locator("#root>div:not(.light)").waitFor();
   await page.getByTitle("Theme").click();
   await page.locator(".light").waitFor();
-  await page.getByTitle("Theme").click();
+  assert(
+    await page
+      .locator(".spark")
+      .first()
+      .evaluate((el) => el.getBoundingClientRect().width > 75),
+  );
+
   await page.getByTitle("Command center").click();
   await page.locator(".wide").waitFor();
   await page.getByTitle("Command center").click();
+  await click("Regions");
   await page.locator(".switch").click();
   await page.locator(".switch").click();
+  await click("Overview");
   await page.getByPlaceholder("Search services").fill("Teams");
   assert.equal(await page.locator(".line b").count(), 1);
   await page.getByPlaceholder("Search services").fill("");

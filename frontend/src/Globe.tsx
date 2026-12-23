@@ -30,12 +30,12 @@ function world(active: string[], light: boolean) {
       );
       path.closePath();
     }
-  g.fillStyle = light ? "#e0e7ff" : "#111c3e";
+  g.fillStyle = light ? "#eeefe7" : "#21231f";
   g.fillRect(0, 0, 1440, 720);
-  g.strokeStyle = light ? "#c5d3ff" : "#273763";
+  g.strokeStyle = light ? "#dadcd2" : "#41433c";
   for (let x = 0; x < 1440; x += 60) g.strokeRect(x, 0, 60, 720);
   for (let y = 0; y < 720; y += 60) g.strokeRect(0, y, 1440, 60);
-  g.fillStyle = light ? "#798ce2" : "#819aff";
+  g.fillStyle = light ? "#50554e" : "#b2b7ae";
   g.save();
   g.clip(path, "evenodd");
   for (let y = 0; y < 720; y += 6)
@@ -48,7 +48,7 @@ function world(active: string[], light: boolean) {
   for (const [name, [lon, lat]] of Object.entries(places)) {
     const x = (180 + lon) * 4,
       y = (90 - lat) * 4;
-    g.fillStyle = active.includes(name) ? "#23efab" : "#ffab65";
+    g.fillStyle = active.includes(name) ? "#00aa66" : "#ef5423";
     g.shadowColor = g.fillStyle;
     g.shadowBlur = 17;
     g.beginPath();
