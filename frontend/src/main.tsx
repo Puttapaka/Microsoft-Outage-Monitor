@@ -27,7 +27,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import "@fontsource-variable/geist";
 import "@fontsource/ibm-plex-mono/500.css";
 import "./style.css";
-import Relief from "./Relief";
+const Relief = lazy(() => import("./Relief"));
 import { AppIcon } from "./Icons";
 const Globe = lazy(() => import("./Globe"));
 const Chart = lazy(() => import("./Chart"));
@@ -124,6 +124,7 @@ function Spark({ item }: { item: Service }) {
   );
 }
 function App() {
+  const [highlight, mark] = useState("");
   const [page, go] = useState("Overview"),
     [modal, show] = useState(""),
     [hours, range] = useState(24),
@@ -483,7 +484,19 @@ function App() {
                 {stale ? (
                   <p className="pending">Waiting for fresh response times</p>
                 ) : (
-                  <Relief items={items} open={show} />
+                  <Suspense
+                    fallback={
+                      <p className="pending">Drawing response history…</p>
+                    }
+                  >
+                    <Relief
+                      items={items}
+                      open={show}
+                      light={light}
+                      highlight={highlight}
+                      mark={mark}
+                    />
+                  </Suspense>
                 )}
               </section>
               <div className="metrics">
@@ -531,6 +544,11 @@ function App() {
                       <button
                         key={i.name}
                         className={issues.includes(i) ? "line failed" : "line"}
+                        data-highlight={highlight === i.name}
+                        onPointerEnter={() => mark(i.name)}
+                        onPointerLeave={() => mark("")}
+                        onFocus={() => mark(i.name)}
+                        onBlur={() => mark("")}
                         onClick={() => show(i.name)}
                       >
                         <small>

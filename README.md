@@ -22,11 +22,22 @@ With Docker and a recent Compose v2 you can instead run `docker compose up --bui
 
 ## Explore
 
-- **Overview** shows the latest round. Click any row for a latency chart, HTTP evidence, incidents, alert preference and link to the service. The expand icon opens fullscreen command center mode. Each line in the plot connects services in index order for one sample, with up to 32 samples shown. The latest is orange. Height uses a square-root scale. Hover or focus a numbered point to read the exact value, then select it to inspect the service. The availability strip shows the worst state in each of 48 time intervals. Pale bars indicate no observations.
+- **Overview** shows the latest round. Click any row for a latency chart, HTTP evidence, incidents, alert preference and link to the service. The expand icon opens fullscreen command center mode. The availability strip shows the worst state in each of 48 time intervals. Pale bars indicate no observations.
 - **Analytics** compares means, P95, P99 and sampled availability over one hour, one day, a week or 30 days. Hover over the 48 heatmap cells for the worst state per interval. Charts downsample long ranges. Percentiles use all timed samples.
 - **Regions** shows eight optional agent locations. Drag the globe, hover over a marker or switch to 2D. Orange indicates an unconnected location. Green indicates a reporting agent. Select a country to read its HTTP results.
 - **Incidents** shows open incidents and recent transitions. The UI uses the latest 500 records. CSV export includes all records with Unix timestamps.
 - **Settings** lets you change the latency threshold, quiet hours and alert cooldown. Simulate an outage or slowdown to preview a state change. The simulation affects the displayed status across clients until ended or restarted. Real probes continue to drive history, incidents and alerts.
+
+## Explore the 3D response history
+
+The Three.js surface shows up to 36 recent chart samples. Services run left to right in index order, with the newest measurements at the front. Height uses a square-root scale. Numbered points are measurements and the mesh between them is interpolated. A fresh installation needs at least two rounds to form a surface.
+
+- Drag to turn the plot. Focus a numbered point and use the arrow keys to rotate with the keyboard.
+- Scrub the timeline to highlight an earlier sample in orange. **Go live** returns to the newest reading. The service table and summary stay live.
+- Hover over a service row or a point to see its value for the selected sample. Click the point or press Enter for service details.
+- Expand the plot for closer inspection. Reset restores the camera and live sample.
+
+The plot renders on demand. When WebGL2 is unavailable the browser uses an interactive SVG projection.
 
 ## Interpret the data
 

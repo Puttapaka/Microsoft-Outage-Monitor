@@ -16,6 +16,7 @@ try {
   await page.goto("http://127.0.0.1:8000");
   const click = (t) => page.getByText(t, { exact: true }).first().click();
   await page.locator(".line b").first().waitFor();
+  await page.locator(".terrain").waitFor({ timeout: 30000 });
   await page.waitForTimeout(1400);
   await page.screenshot({ path: "/tmp/sentinel.png", fullPage: true });
   await page.locator(".relief g").first().focus();
