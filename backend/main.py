@@ -315,6 +315,36 @@ async def export():
     return Response(out.getvalue(), media_type="text/csv")
 
 
+@app.get("/api/incidents/{incident_id}/checks")
+async def replay(incident_id: int):
+    incident = db.execute(
+        "select * from incidents where id=?", (incident_id,)
+    ).fetchone()
+    if not incident:
+        raise HTTPException(404)
+    start, end = incident["start"], incident["end"] or int(time.time())
+    # Keep the opening and closing checks and sample long incidents evenly.
+    times = [
+        r[0]
+        for r in db.execute(
+            "select distinct t from samples where t between ? and ? order by t",
+            (start - 180, end + 90),
+        )
+    ]
+    if len(times) > 120:
+        times = sorted(
+            set(times[:4] + times[-4:] + times[:: math.ceil(len(times) / 110)])
+        )
+    frames = []
+    for t in times:
+        samples = {
+            r["name"]: dict(r)
+            for r in db.execute("select * from samples where t=?", (t,))
+        }
+        frames.append({"t": t, "samples": samples})
+    return frames
+
+
 @app.get("/api/status")
 async def status(hours: int = 24):
     if hours not in (1, 24, 168, 720):
@@ -365,6 +395,9 @@ async def status(hours: int = 24):
             dict(r)
             for r in db.execute("select * from incidents order by id desc limit 500")
         ],
+        lastReports={
+            r["region"]: r["t"] for r in db.execute("select region,t from remote")
+        },
         regions={
             r["region"]: json.loads(r["data"])
             for r in db.execute("select * from remote where t>?", (now - 150,))

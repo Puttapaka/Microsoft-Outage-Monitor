@@ -6,7 +6,7 @@ Track ten Microsoft web endpoints from your own network. Review response times, 
 
 ![Dashboard with service health, a response time plot and service index](docs/dashboard.png)
 
-[Mobile preview](docs/mobile.png) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[Mobile preview](docs/mobile.png) · [Outage preview with test data](docs/outage-example.png) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## Start locally
 
@@ -20,17 +20,25 @@ The first launch needs internet access to install dependencies and build the UI.
 
 With Docker and a recent Compose v2 you can instead run `docker compose up --build -d`. Use `docker compose down` to stop. Docker stores history in a named volume and checks from inside the container. Native Mac alerts require the native launcher.
 
+## Service console
+
+The Three.js console shows one key per service. Hover or focus a key to read its measurement. Select it for details. The keys fold into a strip on secondary views. A keyboard-accessible HTML layout takes over without WebGL2.
+
+The first failed check changes the console immediately. Amber indicates a slow response. Red indicates an unreachable endpoint. A second consecutive failure in the same state opens an incident and starts the incident timer. If measurements stop, a pending state preserves the open incident. A successful check closes it and briefly shows recovery. The simulation control previews these visual changes without writing artificial measurements or incidents.
+
+Choose **Replay checks** from a recorded incident to review samples around the event. Play or scrub through the recording, then select a service to follow it. Replays use retained local samples and can include up to three minutes before confirmation and 90 seconds after closure. They never change the live monitor.
+
 ## Explore
 
 - **Overview** shows the latest round. Click any row for a latency chart, HTTP evidence, incidents, alert preference and link to the service. The expand icon opens fullscreen command center mode. The availability strip shows the worst state in each of 48 time intervals. Pale bars indicate no observations.
 - **Analytics** compares means, P95, P99 and sampled availability over one hour, one day, a week or 30 days. Hover over the 48 heatmap cells for the worst state per interval. Charts downsample long ranges. Percentiles use all timed samples.
-- **Regions** shows eight optional agent locations. Drag the globe, hover over a marker or switch to 2D. Orange indicates an unconnected location. Green indicates a reporting agent. Select a country to read its HTTP results.
+- **Regions** shows eight optional agent locations. Drag the globe, hover over a marker or switch to 2D. An orange ring marks your selection. Green means a probe is reporting. Gray means there is no current report. **No data** means the location has never reported. **Report expired** means the last report is at least 150 seconds old. Neither label establishes an outage. Select a reporting location to compare HTTP results. Its readings populate the service keys unless a local incident or simulated failure takes priority.
 - **Incidents** shows open incidents and recent transitions. The UI uses the latest 500 records. CSV export includes all records with Unix timestamps.
 - **Settings** lets you change the latency threshold, quiet hours and alert cooldown. Simulate an outage or slowdown to preview a state change. The simulation affects the displayed status across clients until ended or restarted. Real probes continue to drive history, incidents and alerts.
 
 ## Explore the 3D response history
 
-The Three.js surface shows up to 36 recent chart samples. Services run left to right in index order, with the newest measurements at the front. Height uses a square-root scale. Numbered points are measurements and the mesh between them is interpolated. A fresh installation needs at least two rounds to form a surface.
+In Analytics, the Three.js surface shows up to 36 recent chart samples. Services run left to right in index order, with the newest measurements at the front. Height uses a square-root scale. Numbered points are measurements and the mesh between them is interpolated. A fresh installation needs at least two rounds to form a surface.
 
 - Drag to turn the plot. Focus a numbered point and use the arrow keys to rotate with the keyboard.
 - Scrub the timeline to highlight an earlier sample in orange. **Go live** returns to the newest reading. The service table and summary stay live.

@@ -27,6 +27,8 @@ import * as Dialog from "@radix-ui/react-dialog";
 import "@fontsource-variable/geist";
 import "@fontsource/ibm-plex-mono/500.css";
 import "./style.css";
+const Replay = lazy(() => import("./Replay"));
+const Deck = lazy(() => import("./Deck"));
 const Relief = lazy(() => import("./Relief"));
 import { AppIcon } from "./Icons";
 const Globe = lazy(() => import("./Globe"));
@@ -59,6 +61,7 @@ type Data = {
   simulation: Record<string, string>;
   settings: Config;
   tenant: string[] | null;
+  lastReports?: Record<string, number>;
   regions: Record<string, Record<string, { code: number; ms: number }>>;
   incidents: {
     id: number;
@@ -124,6 +127,19 @@ function Spark({ item }: { item: Service }) {
   );
 }
 function App() {
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    const watch = () =>
+      setAway(
+        window.scrollY >
+          (document.querySelector(".console")?.getBoundingClientRect().height ??
+            0) +
+            100,
+      );
+    window.addEventListener("scroll", watch, { passive: true });
+    return () => window.removeEventListener("scroll", watch);
+  }, []);
+  const [review, inspect] = useState(0);
   const [highlight, mark] = useState("");
   const [page, go] = useState("Overview"),
     [modal, show] = useState(""),
@@ -162,6 +178,16 @@ function App() {
       document.removeEventListener("fullscreenchange", full);
     };
   }, []);
+  const [cycle, transition] = useState({ key: "", time: 0, ended: "" });
+  const simulation = Object.keys(d?.simulation || {})[0] || "";
+  useEffect(() => {
+    if (d)
+      transition((prev) =>
+        prev.key === simulation
+          ? prev
+          : { key: simulation, time: Date.now() / 1000, ended: prev.key },
+      );
+  }, [simulation, !!d]);
   useEffect(() => {
     if (!d) return;
     const s = d.settings,
@@ -221,7 +247,9 @@ function App() {
     last = items[0].t,
     stale = isError || !last || now - last > 150;
   const state = (i: Service) =>
-    d.simulation[i.name] || (stale ? "Unknown" : i.state);
+    !stale && ["Down", "Slow"].includes(i.state)
+      ? i.state
+      : d.simulation[i.name] || (stale ? "Unknown" : i.state);
   const up = items.filter((i) => state(i) === "Up").length,
     issues = items.filter((i) => ["Slow", "Down"].includes(state(i))),
     unknown = items.length - up - issues.length;
@@ -247,6 +275,8 @@ function App() {
     </span>
   );
   const nav = (name: string) => {
+    if (page !== name) window.scrollTo(0, 0);
+    mark("");
     go(name);
     search("");
     show("");
@@ -264,14 +294,30 @@ function App() {
       ))}
     </select>
   );
+  const playback = d.incidents.find((i) => i.id === review);
   const incidentList = (list: Data["incidents"]) =>
     list.length ? (
       list.map((i) => (
         <div className="incident" key={i.id}>
           <div className="flex items-center gap-2">
             <AppIcon name={i.name} />
-            <b>{i.name}</b>
+            <button
+              onPointerEnter={() => mark(i.name)}
+              onPointerLeave={() => mark("")}
+              onClick={() => show(i.name)}
+            >
+              <b>{i.name}</b> <ArrowUpRight />
+            </button>
             {badge(i.state)}
+            <button
+              className="replayLink"
+              onClick={() => {
+                inspect(i.id);
+                show("Incident replay");
+              }}
+            >
+              Replay checks
+            </button>
           </div>
           <p>
             {date(i.start)} · {i.detail}
@@ -286,24 +332,33 @@ function App() {
         No incidents recorded
       </div>
     );
+  const reports = d.lastReports || {};
+  const fresh = Object.fromEntries(
+    Object.entries(d.regions).filter(
+      ([name]) => !isError && (!reports[name] || now - reports[name] < 150),
+    ),
+  );
+  const reported = Object.keys(fresh);
+  const result = fresh[region];
+  const coverage = (n: string) =>
+    fresh[n] ? "Reporting" : n in reports ? "Report expired" : "No data";
   const globe = (
     <section className="card world">
       <div className="heading">
         <h2>Probe network</h2>
-        <button aria-label="View regions" onClick={() => nav("Regions")}>
-          <ArrowUpRight />
-        </button>
+        <small>{reported.length} reporting</small>{" "}
       </div>
       <Suspense>
         <Globe
-          active={Object.keys(d.regions)}
+          active={reported}
+          selected={region}
           light={light}
           open={(n) => {
             select(n);
             nav("Regions");
           }}
           stats={Object.fromEntries(
-            Object.entries(d.regions).map(([name, results]) => [
+            Object.entries(fresh).map(([name, results]) => [
               name,
               ms(
                 avg(
@@ -324,11 +379,12 @@ function App() {
         </div>
         {badge(stale ? "Unknown" : "Up")}
       </div>
-      <button className="probe" onClick={() => nav("Regions")}>
+      <div className="probe">
         <RadioTower />
-        {Object.keys(d.regions).length} of 8 remote probes online{" "}
-        <ChevronRight />
-      </button>
+        {reported.length
+          ? reported.length + " remote probes reporting"
+          : "Local checks only"}
+      </div>
     </section>
   );
   const metrics = [
@@ -343,9 +399,91 @@ function App() {
     ["Open incidents", active.length],
   ];
   const config = d.settings;
+  const realIssues = items.filter(
+    (i) => !stale && (i.state === "Down" || i.state === "Slow"),
+  );
+  const affected = items
+    .filter((i) => issues.includes(i) || active.some((a) => a.name === i.name))
+    .sort((a, b) => Number(state(b) === "Down") - Number(state(a) === "Down"));
+  const lead =
+    affected.find((i) => realIssues.includes(i)) ||
+    affected.find((i) => i.name === sim) ||
+    affected[0];
+  const event = active.find((a) => a.name === lead?.name);
+  const preview = !!sim && lead?.name === sim && !realIssues.includes(lead);
+  const incidentStart = preview ? cycle.time : event?.start;
+  const elapsed = incidentStart
+    ? Math.max(0, Math.floor(now - incidentStart))
+    : 0;
+  const recovered = d.incidents.find(
+    (a) =>
+      a.end &&
+      now - a.end < 90 &&
+      items.find((i) => i.name === a.name)?.state === "Up",
+  );
+  const afterDemo = !sim && cycle.ended && now - cycle.time < 20;
+  const mode = lead
+    ? state(lead) === "Slow"
+      ? "slow"
+      : state(lead) === "Down"
+        ? "down"
+        : "pending"
+    : unknown
+      ? "pending"
+      : afterDemo || recovered
+        ? "restored"
+        : "normal";
+  const ports = items.map((i) => ({
+    name: i.name,
+    state: state(i),
+    reading: stale ? "—" : ms(i.ms),
+  }));
+  const projected =
+    page === "Regions" && result && !lead
+      ? items.map((i) => {
+          const v = result[i.name];
+          return {
+            name: i.name,
+            state:
+              !v || !v.code || v.code >= 500
+                ? "Down"
+                : v.code >= 400
+                  ? "Unknown"
+                  : v.ms > config.threshold
+                    ? "Slow"
+                    : "Up",
+            reading: v?.code ? ms(v.ms) : "—",
+          };
+        })
+      : ports;
+  const remoteMode = ports !== projected;
+  const remoteUp = projected.filter((p) => p.state === "Up").length;
+  const hovered = projected.find((p) => p.name === highlight);
+  const description = lead
+    ? preview
+      ? "Simulation"
+      : event
+        ? "Open incident"
+        : "First failure"
+    : "Local probe";
+  const liveTitle = lead
+    ? lead.name +
+      (mode === "pending"
+        ? " · awaiting checks"
+        : mode === "slow"
+          ? " is slow"
+          : " unreachable")
+    : unknown
+      ? "Health unconfirmed"
+      : afterDemo
+        ? "Simulation ended"
+        : recovered
+          ? recovered.name + " restored"
+          : "All systems operational";
+
   return (
     <div className={(light ? "light " : "") + (wide ? "wide" : "")}>
-      <header>
+      <header className={mode}>
         <div className="wrap flex items-center justify-between">
           <button className="brand" onClick={() => nav("Overview")}>
             <svg width="38" height="34" viewBox="0 0 38 34" aria-hidden="true">
@@ -368,6 +506,9 @@ function App() {
                   onClick={() => nav(name)}
                 >
                   {name}
+                  {name === "Incidents" && active.length > 0 && (
+                    <sup>{active.length}</sup>
+                  )}
                 </button>
               );
             })}
@@ -393,12 +534,6 @@ function App() {
         </div>
       </header>
       <main className="wrap">
-        {sim && (
-          <div className="warning">
-            Simulation · {sim} {d.simulation[sim]}{" "}
-            <button onClick={() => post("simulate")}>End simulation</button>
-          </div>
-        )}
         {isError && (
           <div className="warning">
             Server disconnected · Showing saved data
@@ -414,7 +549,17 @@ function App() {
                 {stale ? "Waiting" : "Live"}
               </span>
             )}
-            {period}
+            {page !== "Regions" && period}
+            {!sim && (
+              <button
+                className="box drill"
+                title="Simulate outage"
+                onClick={() => show("Simulation")}
+              >
+                <FlaskConical />
+                Simulate
+              </button>
+            )}
             <button
               title="Command center"
               className="box"
@@ -443,6 +588,137 @@ function App() {
             </button>
           </div>
         </div>
+        <section
+          className={"console " + mode + (page !== "Overview" ? " short" : "")}
+          aria-label="Local service console"
+        >
+          <div className="summary">
+            <div className="instrument">
+              <i />
+              {remoteMode ? region + " probe" : description}
+              {incidentStart && (
+                <time>
+                  {Math.floor(elapsed / 60)}m {elapsed % 60}s
+                </time>
+              )}
+            </div>
+            <h2 aria-live="polite">
+              {remoteMode
+                ? remoteUp + " of " + items.length + " operational"
+                : liveTitle}
+              <span>.</span>
+            </h2>
+            {lead ? (
+              <p>
+                {preview
+                  ? "Test only · Real checks continue"
+                  : stale
+                    ? "Check the monitor connection"
+                    : lead.detail +
+                      (event ? " · Local probe" : " · Awaiting confirmation")}
+              </p>
+            ) : (
+              <p>
+                {remoteMode
+                  ? "Remote sample"
+                  : last
+                    ? "Checked " + Math.max(0, Math.floor(now - last)) + "s ago"
+                    : "Waiting for first check"}{" "}
+                · {remoteMode ? remoteUp : up} of {items.length} operational
+              </p>
+            )}
+            {affected.length > 1 && (
+              <div className="multiple">
+                {affected.map((i) => (
+                  <button key={i.name} onClick={() => show(i.name)}>
+                    {i.name} ↗
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="actions">
+              {event && !preview && (
+                <button
+                  onClick={() => {
+                    inspect(event.id);
+                    show("Incident replay");
+                  }}
+                >
+                  Replay checks
+                </button>
+              )}
+              {lead ? (
+                <>
+                  <button onClick={() => show(lead.name)}>
+                    Inspect {lead.name} <ArrowUpRight />
+                  </button>
+                  <button
+                    onClick={() =>
+                      nav(page === "Regions" ? "Incidents" : "Regions")
+                    }
+                  >
+                    {page === "Regions" ? "View incidents" : "Check coverage"}
+                  </button>
+                </>
+              ) : (
+                <button
+                  onClick={() =>
+                    nav(page === "Analytics" ? "Overview" : "Analytics")
+                  }
+                >
+                  {page === "Analytics" ? "Overview" : "Explore latency"}{" "}
+                  <ArrowUpRight />
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="rig">
+            <Suspense fallback={<p>Connecting services…</p>}>
+              <Deck
+                ports={projected}
+                round={last}
+                checking={busy}
+                compact={page !== "Overview"}
+                highlight={highlight}
+                mark={mark}
+                open={show}
+              />
+            </Suspense>
+            <div className="legend">
+              {hovered ? (
+                <span>
+                  {hovered.name} · {hovered.state} ·{" "}
+                  {sim === hovered.name ? "Simulation" : hovered.reading}
+                </span>
+              ) : (
+                <span>
+                  {busy ? "Checking endpoints…" : "Select a service to inspect"}
+                </span>
+              )}
+              <span>
+                {ports === projected ? "Local HTTP" : region + " probe"}
+              </span>
+            </div>
+          </div>
+          {sim && (
+            <div className="warning">
+              <span>
+                Simulation · {sim} {d.simulation[sim]} · {realIssues.length}{" "}
+                real issues
+              </span>
+              <button onClick={() => post("simulate")}>End simulation</button>
+            </div>
+          )}
+        </section>
+        {away && (lead || mode === "restored") && (
+          <button
+            className={"returnToEvent " + mode}
+            onClick={() => window.scrollTo(0, 0)}
+          >
+            {preview ? "Simulation · " : ""}
+            {liveTitle} ↑
+          </button>
+        )}
         <motion.div
           initial={
             matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -454,51 +730,6 @@ function App() {
         >
           {page === "Overview" && (
             <>
-              <section className={issues.length ? "hero affected" : "hero"}>
-                <div className="copy">
-                  <h2 aria-live="polite">
-                    {issues.length ? (
-                      issues.length +
-                      " service" +
-                      (issues.length > 1 ? "s" : "") +
-                      " affected"
-                    ) : unknown ? (
-                      "Health unconfirmed"
-                    ) : (
-                      <>
-                        All systems
-                        <br />
-                        operational<span>.</span>
-                      </>
-                    )}
-                  </h2>
-                  <p>
-                    {last
-                      ? "Last checked " +
-                        Math.max(0, Math.floor(now - last)) +
-                        "s ago"
-                      : "Waiting for first check"}
-                    {" · Local probe"}
-                  </p>
-                </div>
-                {stale ? (
-                  <p className="pending">Waiting for fresh response times</p>
-                ) : (
-                  <Suspense
-                    fallback={
-                      <p className="pending">Drawing response history…</p>
-                    }
-                  >
-                    <Relief
-                      items={items}
-                      open={show}
-                      light={light}
-                      highlight={highlight}
-                      mark={mark}
-                    />
-                  </Suspense>
-                )}
-              </section>
               <div className="metrics">
                 {metrics.map(([k, v]) => (
                   <div key={k}>
@@ -607,33 +838,72 @@ function App() {
             <div className="layout regions">
               {globe}
               <section className="card pad">
-                <h2>Remote probes</h2>
+                <h2>Regional coverage</h2>
                 <p>
-                  Only agents reporting in the last 150 seconds appear online.
-                  Select a location for its latest results.
+                  {reported.length
+                    ? "Select a reporting location to compare its checks with this device."
+                    : "No current reports from remote probes. The local probe cannot determine regional service health."}
                 </p>
-                {countries.map((n) => (
-                  <button
-                    className={"box " + (n === region ? "chosen" : "")}
-                    key={n}
-                    onClick={() => select(n)}
-                  >
-                    {n} · {d.regions[n] ? "Online" : "Offline"}
-                  </button>
-                ))}
+                <div className="countries">
+                  {countries.map((n) => (
+                    <button
+                      key={n}
+                      aria-pressed={region === n}
+                      onClick={() => select(n)}
+                    >
+                      <b>{n}</b>
+                      <small>{coverage(n)}</small>
+                    </button>
+                  ))}
+                </div>
                 <h2>{region}</h2>
-                {d.regions[region] ? (
-                  Object.entries(d.regions[region]).map(([n, v]) => (
-                    <p key={n}>
-                      {n} ·{" "}
-                      {v.code
-                        ? "HTTP " + v.code + " · " + ms(v.ms)
-                        : "No response"}
+                {result ? (
+                  <>
+                    <p>
+                      Reported{" "}
+                      {reports[region] ? date(reports[region]) : "recently"}
                     </p>
-                  ))
+                    {items.map((i) => {
+                      const v = result[i.name];
+                      return (
+                        <button
+                          key={i.name}
+                          className="compare"
+                          onPointerEnter={() => mark(i.name)}
+                          onPointerLeave={() => mark("")}
+                          onClick={() => show(i.name)}
+                        >
+                          <b>{i.name}</b>
+                          <span>Local {stale ? "—" : ms(i.ms)}</span>
+                          <span>
+                            {v?.code
+                              ? "HTTP " + v.code + " · " + ms(v.ms)
+                              : "No response"}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </>
                 ) : (
-                  <p>No fresh measurements from this location.</p>
+                  <p>
+                    {region in reports
+                      ? "Last report " +
+                        date(reports[region]) +
+                        ". No current measurements."
+                      : "No probe has reported from " +
+                        region +
+                        ". Service health here is unknown."}
+                  </p>
                 )}
+                <details>
+                  <summary>How to add a location</summary>
+                  <p>
+                    Run the Sentinel agent on a trusted machine in {region}. Set
+                    AGENT_REGION to {region} and configure the shared key and
+                    SSH tunnel described in the README. Reports expire after 150
+                    seconds.
+                  </p>
+                </details>
                 <h2>Microsoft tenant health</h2>
                 {d.tenant?.map((t) => <p key={t}>{t}</p>) || (
                   <p>
@@ -652,11 +922,37 @@ function App() {
                 </h2>
                 <a href="/api/incidents.csv">Export CSV ↓</a>
               </div>
+              {sim && (
+                <p className="eventNote">
+                  The {sim} simulation is excluded from incident history.
+                </p>
+              )}
               {incidentList([...active, ...recent.filter((i) => i.end)])}
             </section>
           )}
           {page === "Analytics" && (
             <section className="card pad">
+              <h2>Response history</h2>
+              <div className="history">
+                {" "}
+                {stale ? (
+                  <p className="pending">Waiting for fresh response times</p>
+                ) : (
+                  <Suspense
+                    fallback={
+                      <p className="pending">Drawing response history…</p>
+                    }
+                  >
+                    <Relief
+                      items={items}
+                      open={show}
+                      light={light}
+                      highlight={highlight}
+                      mark={mark}
+                    />
+                  </Suspense>
+                )}
+              </div>
               <h2>Availability & response time</h2>
               <p>
                 Mean recovery time ·{" "}
@@ -669,6 +965,11 @@ function App() {
               {items.map((i) => (
                 <button
                   key={i.name}
+                  onPointerEnter={() => mark(i.name)}
+                  onPointerLeave={() => mark("")}
+                  onFocus={() => mark(i.name)}
+                  onBlur={() => mark("")}
+                  data-highlight={highlight === i.name}
                   className="analysis"
                   onClick={() => show(i.name)}
                 >
@@ -710,9 +1011,56 @@ function App() {
             </Dialog.Close>
           </Dialog.Title>
           {error && <p role="alert">{error}</p>}
+          {modal === "Incident replay" && playback && (
+            <Suspense>
+              <Replay incident={playback} names={items.map((i) => i.name)} />
+            </Suspense>
+          )}
           {selected && (
             <>
+              {remoteMode && (
+                <p>
+                  {region} ·{" "}
+                  {projected.find((i) => i.name === selected.name)?.state} ·{" "}
+                  {projected.find((i) => i.name === selected.name)?.reading}
+                </p>
+              )}
+              {remoteMode && <small>Local probe</small>}
               {badge(state(selected))}
+              {selected.name === sim && (
+                <p className="eventNote">
+                  Simulated {d.simulation[sim]} · The following measurements are
+                  live.
+                </p>
+              )}
+              {active
+                .filter((i) => i.name === selected.name)
+                .map((i) => (
+                  <p key={i.id}>
+                    Open since {date(i.start)} · {i.detail}
+                  </p>
+                ))}
+              <p>
+                {reported.length
+                  ? reported
+                      .map(
+                        (n) =>
+                          n +
+                          " " +
+                          (fresh[n][selected.name]?.code || "No response"),
+                      )
+                      .join(" · ")
+                  : "Local probe only. Regional impact is unknown."}
+              </p>
+              <button
+                className="box"
+                onClick={() => {
+                  nav("Regions");
+                  window.scrollTo(0, 0);
+                }}
+              >
+                Regional coverage <ArrowUpRight />
+              </button>
               <p>
                 {selected.detail} · Latest {ms(selected.ms)} · Average{" "}
                 {ms(selected.avg)}
@@ -769,7 +1117,7 @@ function App() {
                   "simulate?" +
                     new URLSearchParams(new FormData(e.currentTarget) as any),
                 );
-                nav("Overview");
+                window.scrollTo(0, 0);
               }}
             >
               <p>

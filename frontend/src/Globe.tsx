@@ -13,7 +13,7 @@ export const places: Record<string, number[]> = {
   Australia: [134, -25],
   Japan: [139, 36],
 };
-function world(active: string[], light: boolean) {
+function world(active: string[], light: boolean, selected: string) {
   const c = document.createElement("canvas");
   c.width = 1440;
   c.height = 720;
@@ -48,14 +48,19 @@ function world(active: string[], light: boolean) {
   for (const [name, [lon, lat]] of Object.entries(places)) {
     const x = (180 + lon) * 4,
       y = (90 - lat) * 4;
-    g.fillStyle = active.includes(name) ? "#00aa66" : "#ef5423";
+    g.fillStyle = active.includes(name)
+      ? "#00aa66"
+      : light
+        ? "#888d83"
+        : "#858a84";
     g.shadowColor = g.fillStyle;
-    g.shadowBlur = 17;
+    g.shadowBlur = active.includes(name) ? 12 : 0;
     g.beginPath();
     g.arc(x, y, 8, 0, 7);
     g.fill();
     g.shadowBlur = 0;
-    g.strokeStyle = g.fillStyle;
+    g.strokeStyle = name === selected ? "#ed491d" : g.fillStyle;
+    g.lineWidth = name === selected ? 5 : 1;
     g.beginPath();
     g.arc(x, y, 15, 0, 7);
     g.stroke();
@@ -80,9 +85,12 @@ function Sphere({
   }, [map]);
   useEffect(() => () => texture.dispose(), [texture]);
   useFrame((_, dt) => {
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
-      angle.current += Math.min(dt, 0.05) * 0.032;
-    mesh.current.rotation.y = angle.current;
+    const delta = angle.current - mesh.current.rotation.y;
+    mesh.current.rotation.y +=
+      Math.atan2(Math.sin(delta), Math.cos(delta)) *
+      (matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? 1
+        : 1 - Math.exp(-dt * 9));
   });
   return (
     <group rotation={[0.45, 0, -0.2]}>
@@ -103,25 +111,37 @@ function Sphere({
 }
 export default function Globe({
   active,
+  selected,
   light,
   open,
   stats,
 }: {
   active: string[];
+  selected: string;
   light: boolean;
   open: (n: string) => void;
   stats: Record<string, string>;
 }) {
   const angle = useRef(-2.48);
+  useEffect(() => {
+    angle.current = -Math.PI / 2 - (places[selected][0] * Math.PI) / 180;
+  }, [selected]);
   const [flat, set] = useState(
     () => !document.createElement("canvas").getContext("webgl2"),
   );
-  const map = useMemo(() => world(active, light), [active.join(), light]);
+  const map = useMemo(
+    () => world(active, light, selected),
+    [active.join(), light, selected],
+  );
   const [hint, hover] = useState("");
   const pick: PickPlace = (u, v, click) => {
-    const nearest = Object.entries(places).find(
-      ([, [x, y]]) => Math.hypot(360 * u - 180 - x, 90 - v * 180 - y) < 8,
-    )?.[0];
+    const distance = ([, [x, y]]: [string, number[]]) =>
+      Math.hypot(360 * u - 180 - x, 90 - v * 180 - y);
+    const nearest = Object.entries(places)
+      .sort((a, b) => distance(a) - distance(b))
+      .find(
+        ([, [x, y]]) => Math.hypot(360 * u - 180 - x, 90 - v * 180 - y) < 8,
+      )?.[0];
     hover(nearest || "");
     if (nearest && click) open(nearest);
   };
@@ -130,7 +150,7 @@ export default function Globe({
     <div className="globe" onPointerLeave={() => hover("")}>
       {hint && (
         <span className="hint">
-          {hint} · {stats[hint] || "No agent"}
+          {hint} · {stats[hint] || "No current data"}
         </span>
       )}
       <button className="switch" onClick={() => set(!flat)}>

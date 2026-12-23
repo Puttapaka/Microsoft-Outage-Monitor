@@ -8,6 +8,8 @@ Before opening a pull request run these checks from the repository root.
 .venv/bin/python -m unittest backend.test_main
 npm --prefix frontend run build
 node frontend/test.mjs
+node frontend/terrain-test.mjs
+node frontend/console-test.mjs
 ```
 
 The browser suite requires a running app on port 8000 and local Chrome. It saves settings, starts and ends a simulation and triggers a real check. CI uses Playwright Chromium and the Docker build.

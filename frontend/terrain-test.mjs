@@ -13,6 +13,7 @@ try {
     if (m.type() === "error") errors.push(m.text());
   });
   await p.goto("http://127.0.0.1:8000");
+  await p.locator("nav").getByText("Analytics").click();
   await p.locator(".terrain").waitFor({ timeout: 30000 });
   await p.waitForTimeout(700);
   console.log(await p.locator("figure").getAttribute("data-renderer"), errors);
@@ -51,6 +52,7 @@ try {
     };
   });
   await p.reload();
+  await p.locator("nav").getByText("Analytics").click();
   await p.locator("figure[data-renderer=svg]").waitFor();
   await p.locator(".terrain g").first().click();
   await p.locator(".dialog").waitFor();

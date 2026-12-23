@@ -29,6 +29,11 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         status = await m.status()
         self.assertEqual(status["incidents"][0]["end"], t + 5)
         self.assertEqual(status["items"][0]["uptime"], 25)
+        frames = await m.replay(status["incidents"][0]["id"])
+        self.assertEqual(
+            [f["samples"]["Teams"]["state"] for f in frames],
+            ["Down", "Down", "Down", "Unknown", "Up"],
+        )
         self.assertEqual(alert.call_count, 2)
 
     async def test_simulation(self):
@@ -52,6 +57,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         client = httpx.AsyncClient(
             transport=httpx.ASGITransport(app=m.app), base_url="http://testserver"
         )
+        self.assertFalse((await m.status())["lastReports"])
         url = "/api/report?region=India"
         data = {name: {"code": 200, "ms": 10} for name in m.services}
         headers = {"X-Sentinel": "1"}
@@ -65,3 +71,4 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("India", (await m.status())["regions"])
         m.db.execute("update remote set t=0")
         self.assertFalse((await m.status())["regions"])
+        self.assertEqual((await m.status())["lastReports"], {"India": 0})

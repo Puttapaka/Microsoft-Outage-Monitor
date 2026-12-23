@@ -1,0 +1,289 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import * as T from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { AppIcon } from "./Icons";
+
+type Port = { name: string; state: string; reading: string };
+type Props = {
+  ports: Port[];
+  highlight: string;
+  mark: (name: string) => void;
+  open: (name: string) => void;
+  checking: boolean;
+  compact: boolean;
+  round: number;
+};
+const colors: Record<string, string> = {
+  Up: "#63efaa",
+  Down: "#ff4629",
+  Slow: "#ffc052",
+  Unknown: "#98a0a0",
+};
+const labels: Record<string, string> = {
+  Up: "Operational",
+  Down: "Unreachable",
+  Slow: "Degraded",
+  Unknown: "Unknown",
+};
+
+// The keyboard targets and the model share a 1000 × 440 orthographic viewport.
+// Place labels on the top of each switch as it rises, depresses or changes rows.
+function mount(canvas: HTMLCanvasElement, keys: HTMLElement, first: Props) {
+  const context = canvas.getContext("webgl2", { alpha: true, antialias: true });
+  if (!context) return null;
+  const renderer = new T.WebGLRenderer({
+    canvas,
+    context,
+    antialias: true,
+    alpha: true,
+  });
+  const scene = new T.Scene();
+  const cam = new T.OrthographicCamera(-500, 500, 220, -220, 1, 2400);
+  cam.position.set(0, 800, 600);
+  cam.lookAt(0, 0, 0);
+  scene.add(new T.HemisphereLight(0xffffff, 0xb7bcca, 1.62));
+  const sun = new T.DirectionalLight(0xfff9ea, 2.05);
+  sun.position.set(-350, 640, 180);
+  scene.add(sun);
+  const shapes = new Map<string, T.BufferGeometry>();
+  function block(
+    parent: T.Object3D,
+    w: number,
+    h: number,
+    d: number,
+    x: number,
+    y: number,
+    z: number,
+    color: string,
+    rad = 0,
+    lit = true,
+  ) {
+    const key = [w, h, d, rad].join();
+    if (!shapes.has(key))
+      shapes.set(
+        key,
+        rad
+          ? new RoundedBoxGeometry(w, h, d, 2, rad)
+          : new T.BoxGeometry(w, h, d),
+      );
+    const mat = lit
+      ? new T.MeshStandardMaterial({ color, roughness: 0.67 })
+      : new T.MeshBasicMaterial({ color });
+    const mesh = new T.Mesh(shapes.get(key), mat);
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+    return mesh;
+  }
+  const rails = new T.Group();
+  scene.add(rails);
+  for (const z of [-10, 0, 10])
+    block(rails, 960, 1, 2, 0, 0, z, "#56605c", 0, false);
+  const tracer = block(rails, 54, 2, 4, 0, 1, 0, "#94ffc9", 0, false);
+  const units = first.ports.map((_, i) => {
+    const base = new T.Group(),
+      key = new T.Group();
+    scene.add(base);
+    base.add(key);
+    block(base, 169, 10, 179, 0, -2, 0, "#101212", 10);
+    block(base, 161, 6, 169, 0, 4, 0, "#4d5251", 9);
+    block(base, 155, 6, 163, 0, 8, 0, "#0b0c0c", 8);
+    const rim = block(base, 149, 5, 158, 0, 11, 0, "#262c28", 6, false);
+    block(key, 138, 23, 142, 0, -16, 0, "#333736", 7);
+    const side = block(key, 141, 22, 149, 0, -6, 0, "#a9aaa3", 8);
+    const cap = block(key, 138, 17, 145, 0, 4, 0, "#f6f6ef", 8);
+    const light = block(key, 74, 6, 5, 0, -7, 74, "#63efaa", 2, false);
+    block(key, 47, 2, 5, 0, 12, 58, "#585c59", 1, false);
+    const strip = block(key, 42, 2, 3, 0, 13, 58, "#63efaa", 1, false);
+    const lead = block(scene, 3, 1, 46, 0, 0, 0, "#636864", 0, false);
+    return {
+      base,
+      key,
+      side,
+      cap,
+      light,
+      strip,
+      rim,
+      lead,
+      el: keys.children[i] as HTMLElement,
+      position: new T.Vector3(),
+    };
+  });
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+  let frame = 0,
+    start = 0,
+    last = 0,
+    props = first,
+    initialized = false;
+  let layout = first.compact ? 1 : 0;
+  function draw(time: number) {
+    frame = 0;
+    if (!canvas.isConnected || document.hidden) return;
+    const elapsed = time - start;
+    const still = reduce.matches || elapsed > 1050;
+    const blend = still ? 1 : 1 - Math.exp(-Math.min(50, time - last) / 80);
+    last = time;
+    layout += ((props.compact ? 1 : 0) - layout) * blend;
+    const scale = 1 - 0.46 * layout;
+    const phase = clamp(elapsed / 800);
+    rails.visible = layout < 0.5;
+    tracer.visible = !still && phase < 1;
+    tracer.position.x = phase * 920 - 460;
+    const height = 440 - 238 * layout;
+    cam.top = height / 2;
+    cam.bottom = -height / 2;
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    units.forEach(
+      ({ key, base, side, cap, rim, light, strip, lead, el, position }, i) => {
+        const port = props.ports[i],
+          failed = port.state === "Down" || port.state === "Slow";
+        const hot = port.name === props.highlight;
+        const x = ((i % 5) - 2) * 190 * (1 - layout) + (i - 4.5) * 98 * layout;
+        const sign = i < 5 ? -1 : 1;
+        const z = sign * 125 * (1 - layout) + 14;
+        base.position.set(x, 0, z);
+        base.scale.setScalar(scale);
+        lead.position.set(x, 0, sign * 24);
+        lead.visible = rails.visible;
+        const scan = still
+          ? 0
+          : Math.max(0, 1 - Math.abs(phase - ((i % 5) + 0.5) / 5) * 6);
+        const target =
+          (failed ? 22 : 36) +
+          (hot ? 14 : 0) +
+          (props.checking ? 5 : 0) -
+          scan * 6;
+        key.position.y = initialized
+          ? key.position.y + (target - key.position.y) * blend
+          : target;
+        const color = colors[port.state];
+        light.material.color.set(color);
+        strip.material.color.set(color);
+        lead.material.color.set(
+          failed || hot || scan > 0.2 ? color : "#606965",
+        );
+        rim.material.color.set(failed || hot || scan > 0.2 ? color : "#252a29");
+        cap.material.color.set(
+          port.state === "Down"
+            ? "#ff522f"
+            : port.state === "Slow"
+              ? "#ffbd42"
+              : hot
+                ? "#ffffff"
+                : port.state === "Unknown"
+                  ? "#aeb2b0"
+                  : "#e6e7df",
+        );
+        side.material.color.set(failed ? "#98371b" : "#a1a49f");
+        position
+          .set(x, (key.position.y + 12) * scale, z - 2 * scale)
+          .project(cam);
+        el.style.left = (position.x + 1) * 50 + "%";
+        el.style.top = (1 - position.y) * 50 + "%";
+        el.style.width = 14 * scale + "%";
+        el.style.height = ((113 * scale) / height) * 100 + "%";
+      },
+    );
+    initialized = true;
+    renderer.render(scene, cam);
+    if (!still) frame = requestAnimationFrame(draw);
+  }
+  function schedule(sweep = false) {
+    const t = performance.now();
+    start = t - (sweep ? 0 : 610);
+    if (!frame) frame = requestAnimationFrame(draw);
+  }
+  function resize() {
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight;
+    if (!w || !h) return;
+    renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+    renderer.setSize(w, h, false);
+    schedule(true);
+  }
+  const obs = new ResizeObserver(resize);
+  obs.observe(canvas);
+  resize();
+  const resume = () => {
+    if (!document.hidden) schedule();
+  };
+  document.addEventListener("visibilitychange", resume);
+  return {
+    update(next: Props) {
+      const sweep =
+        next.round !== props.round ||
+        next.checking !== props.checking ||
+        next.ports.some((p, i) => p.state !== props.ports[i].state);
+      props = next;
+      schedule(sweep);
+    },
+    dispose() {
+      obs.disconnect();
+      cancelAnimationFrame(frame);
+      document.removeEventListener("visibilitychange", resume);
+      scene.traverse((obj) => {
+        if (obj instanceof T.Mesh) obj.material.dispose();
+      });
+      shapes.forEach((g) => g.dispose());
+      renderer.dispose();
+    },
+  };
+}
+const clamp = (x: number) => Math.max(0, Math.min(x, 1));
+export default function Deck(props: Props) {
+  const canvas = useRef<HTMLCanvasElement>(null),
+    keys = useRef<HTMLDivElement>(null);
+  const model = useRef<ReturnType<typeof mount>>(null);
+  const [flat, fallback] = useState(false);
+  const { ports, highlight, mark, open, checking, compact, round } = props;
+  const states = ports.map((p) => p.state).join();
+  useLayoutEffect(() => {
+    const el = canvas.current!;
+    const lost = () => fallback(true);
+    el.addEventListener("webglcontextlost", lost);
+    try {
+      model.current = mount(el, keys.current!, props);
+      if (!model.current) lost();
+    } catch {
+      lost();
+    }
+    return () => {
+      el.removeEventListener("webglcontextlost", lost);
+      model.current?.dispose();
+    };
+  }, []);
+  useLayoutEffect(() => {
+    model.current?.update(props);
+  }, [highlight, checking, compact, round, states]);
+  return (
+    <div
+      className={"deck" + (flat ? " flat" : "") + (compact ? " compact" : "")}
+    >
+      <canvas ref={canvas} aria-hidden="true" />
+      <div className="keycaps" ref={keys}>
+        {ports.map((p) => (
+          <button
+            key={p.name}
+            data-state={p.state}
+            aria-label={p.name + " · " + labels[p.state] + " · " + p.reading}
+            onPointerEnter={() => mark(p.name)}
+            onPointerLeave={() => mark("")}
+            onFocus={() => mark(p.name)}
+            onBlur={() => mark("")}
+            onClick={() => open(p.name)}
+          >
+            <AppIcon name={p.name} />
+            <span>{p.name}</span>
+            <b>
+              {p.state === "Down"
+                ? "DOWN"
+                : p.state === "Slow"
+                  ? "SLOW"
+                  : p.reading}
+            </b>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
