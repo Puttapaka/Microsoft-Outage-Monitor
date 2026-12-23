@@ -4,3 +4,10 @@ __pycache__/
 .claude/
 history.json
 history.json.tmp
+
+.env*
+!.env.example
+.venv/
+node_modules/
+dist/
+*.sqlite*

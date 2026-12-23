@@ -1,104 +1,73 @@
-# 🚨 Microsoft 365 Web Apps & Global Outage Sentinel
+# Outage Sentinel 2.0
 
-A real-time health monitoring and notification tool designed to alert you instantly when **Microsoft Teams Web**, **Outlook on the Web (OWA)**, or other **Microsoft 365 Web Apps** experience an outage or degradation across **India**, the **UAE**, the **USA**, the **UK**, and other global server locations.
+![Version](https://img.shields.io/badge/version-2.0.0-7555ed) ![Local monitoring](https://img.shields.io/badge/monitor-local-16a886)
 
----
+Track ten Microsoft web endpoints from your own network. Review response times, investigate failures, and compare local results with optional remote probes.
 
-## 🌍 Global Server Locations & Edge PoPs
+![Dashboard with service health, latency trends and probe globe](docs/dashboard.png)
 
-The Sentinel tracks and probes Microsoft's regional Edge PoPs and cloud data centers:
+[Mobile preview](docs/mobile.png) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
-| Country / Region | Flag | Cities & Edge PoPs | Azure Data Centers | Typical Latency |
-| :--- | :---: | :--- | :--- | :---: |
-| **India** | 🇮🇳 | Pune, Mumbai, Chennai (`MAA-Edge / BOM-Edge`) | Central India & South India | ~26 ms |
-| **UAE** | 🇦🇪 | Dubai, Abu Dhabi (`DXB-Edge / AUH-PoP`) | UAE North & UAE Central | ~45 ms |
-| **USA** | 🇺🇸 | Virginia, Texas, California (`IAD-Edge / SJC-Edge`) | East US, Central US, West US 2 | ~190 ms |
-| **United Kingdom** | 🇬🇧 | London, Cardiff (`LHR-Edge / CWL-PoP`) | UK South & UK West | ~128 ms |
-| **Germany / EU** | 🇩🇪 | Frankfurt, Dublin, Amsterdam (`FRA-Edge`) | Germany West Central & North Europe | ~138 ms |
-| **Singapore / APAC** | 🇸🇬 | Singapore (`SIN-Edge / SGP-PoP`) | Southeast Asia | ~52 ms |
-| **Australia** | 🇦🇺 | Sydney, Melbourne (`SYD-Edge / MEL-PoP`) | Australia East & Southeast | ~135 ms |
-| **Japan** | 🇯🇵 | Tokyo, Osaka (`TYO-Edge / KIX-PoP`) | Japan East & Japan West | ~115 ms |
+## Start locally
 
----
+Install Python 3.9–3.12 with venv, Node.js 24 or 26, npm and curl. Python 3.12 is recommended. On macOS double-click **start-sentinel.command** or run the following from this directory on macOS or Linux.
 
-## 💻 Tracked Microsoft Web Versions
-
-Direct links and real-time monitoring for the web editions of all key Microsoft services:
-
-1. **Microsoft Teams Web App**:
-   - Web App URL: [`https://teams.microsoft.com/v2/`](https://teams.microsoft.com/v2/)
-   - PWA / Web Client: WebSocket signaling, chat sync, and WebRTC audio/video meetings.
-2. **Outlook on the Web (OWA)**:
-   - Web App URL: [`https://outlook.office.com/mail/`](https://outlook.office.com/mail/)
-   - Webmail, Exchange Online Web Access, online calendar scheduling, and address book.
-3. **Microsoft 365 Web Apps (Office Online)**:
-   - Web App URL: [`https://m365.cloud.microsoft`](https://m365.cloud.microsoft)
-   - Browser editions of Word Online, Excel for the Web, and PowerPoint Online.
-4. **Microsoft Entra ID Web Sign-In**:
-   - Web App URL: [`https://login.microsoftonline.com`](https://login.microsoftonline.com)
-   - Web Single Sign-On (SSO) gateway, multi-factor authentication (MFA) prompts.
-5. **SharePoint Online Web**:
-   - Web App URL: [`https://www.sharepoint.com`](https://www.sharepoint.com)
-   - Intranet portals, document libraries, Microsoft Lists web UI.
-6. **OneDrive for Web**:
-   - Web App URL: [`https://onedrive.live.com`](https://onedrive.live.com)
-   - Browser-based cloud storage browser, photo gallery, file sharing.
-7. **Azure Cloud Web Console**:
-   - Web App URL: [`https://portal.azure.com`](https://portal.azure.com)
-   - Cloud management portal, Azure Resource Manager web dashboard.
-8. **Microsoft 365 Admin Web Center**:
-   - Web App URL: [`https://admin.microsoft.com`](https://admin.microsoft.com)
-   - Tenant administration, license management, and service health portal.
-9. **Power BI & Power Apps Web**:
-   - Web App URL: [`https://app.powerbi.com`](https://app.powerbi.com)
-   - Interactive business intelligence reports and Power Apps cloud runtime.
-10. **Microsoft Defender Security Web Portal**:
-    - Web App URL: [`https://security.microsoft.com`](https://security.microsoft.com)
-    - SOC analyst console, threat detection, and incident response dashboard.
-
----
-
-## The dashboard
-
-- **Status at a glance**: the top of the page is blue when everything is up, amber when a service is degraded, red when one is down, and slate when status is unknown.
-- **3D response times**: each service is a lane and each bar is one check, newest at the front. Slower checks are taller; outages are red towers. Drag to look around, hover over a bar to read it, or pick a service to fly to its lane.
-- **Service details**: pick a service to see its latest, typical and slowest times, turn its alerts on or off, check it again, or open the app.
-- **History**: the last 60 readings per service are kept in `history.json`, so they survive a restart. Simulated readings aren't saved.
-- **3D library**: Three.js 0.170 loads from the jsDelivr CDN. If it can't load, the page shows flat charts instead.
-- **Incidents**: what went down, when, and for how long.
-- **Mac notifications**: sent by the server once per status change, after two failed checks in a row. The page never uses browser notifications or sounds.
-- **Simulate outage**: try out the alerts. Live checks pause for that service until you choose End simulation.
-
-Live checks run only from the machine running `server.py`. Region statuses change only during a simulation.
-
----
-
-## 🚀 Quick Start
-
-### Start Server & Launch Browser:
-```bash
-cd /Users/sai/Public/Projects/microsoft-outage-monitor
+```sh
 ./run.sh
 ```
-Or run directly with Python:
-```bash
-python3 /Users/sai/Public/Projects/microsoft-outage-monitor/server.py
-```
-Open **[http://localhost:8765](http://localhost:8765)** in your browser.
 
----
+The first launch needs internet access to install dependencies and build the UI. Open [the dashboard](http://127.0.0.1:8000). Leave the terminal open for monitoring. Press Ctrl+C to stop. Set PORT to change the port or OPEN_BROWSER=0 to skip auto-opening on macOS.
 
-## 📂 Project Structure
+With Docker and a recent Compose v2 you can instead run `docker compose up --build -d`. Use `docker compose down` to stop. Docker stores history in a named volume and checks from inside the container. Native Mac alerts require the native launcher.
 
+## Explore
+
+- **Overview** shows the latest round. Click any row for a latency chart, HTTP evidence, incidents, alert preference and link to the service. The expand icon opens fullscreen command center mode.
+- **Analytics** compares means, P95, P99 and sampled availability over one hour, one day, a week or 30 days. Hover over the 48 heatmap cells for the worst state per interval. Charts downsample long ranges. Percentiles use all timed samples.
+- **Regions** shows eight optional agent locations. Drag the globe, hover over a marker or switch to 2D. Amber indicates an unconnected location. Green indicates a reporting agent. Select a country to read its HTTP results.
+- **Incidents** shows open incidents and recent transitions. The UI uses the latest 500 records. CSV export includes all records with Unix timestamps.
+- **Settings** lets you change the latency threshold, quiet hours and alert cooldown. Simulate an outage or slowdown to preview a state change. The simulation affects the displayed status across clients until ended or restarted. Real probes continue to drive history, incidents and alerts.
+
+## Interpret the data
+
+FastAPI checks ten public HTTPS URLs concurrently at startup and 60 seconds after each round. Latency measures time to response headers, including connection setup. Successful responses and redirects indicate reachability. A slow response exceeds the configured threshold. A server error or transport failure indicates an unreachable endpoint. HTTP 4xx responses are unknown. If every connection fails, the whole round becomes unknown. Data older than 150 seconds is stale.
+
+The first bad sample changes the row immediately. Two consecutive samples in the same failing state open an incident. A healthy response closes it. Uptime is the percentage of known samples that were reachable, including slow responses. The dashboard averages service percentages with observations. Empty periods and unknown results are excluded. A new installation has limited history even if the selector says 24 hours. SQLite retains up to 30 days of samples. Incidents and preferences persist separately.
+
+These checks cannot verify authenticated workflows such as sending a Teams message or prove a global outage. Compare the same endpoint across locations and review tenant health before drawing conclusions. The dashboard uses server-sent events with periodic refresh. It needs a running backend, so GitHub Pages alone cannot serve the monitor.
+
+## Optional integrations
+
+Copy .env.example to .env and restart after changes. Leave unused values empty.
+
+| Feature | Configuration |
+| --- | --- |
+| Browser | Enable in Settings and grant permission. Keep a dashboard tab open. Browser quiet hours use the device clock. |
+| macOS | Enable native notifications in Settings. Allow notifications for the script host. |
+| Email | Set SMTP_HOST, SMTP_USER, SMTP_PASSWORD and ALERT_TO for SMTP over TLS on port 465. |
+| Teams and webhooks | Set TEAMS_URL or WEBHOOK_URL to an HTTPS receiver accepting a JSON object with a text field. For Teams configure a workflow to post that text to your channel. |
+| Tenant health | Supply GRAPH_TOKEN with access to the Microsoft Graph service health overview API (ServiceHealth.Read.All). Regions lists the returned statuses. Replace expired tokens manually. |
+| Remote checks | Set AGENT_KEY to the same long random secret on the monitor and each trusted agent. |
+
+Server notifications follow the server clock. Per-service mute and quiet hours apply to failures and recovery. Recovery bypasses the failure cooldown. Delivery is best effort.
+
+### Add a remote probe
+
+On a trusted machine in the target region, install backend/requirements.txt in a Python environment and set AGENT_REGION to India, UAE, USA, UK, Germany, Singapore, Australia or Japan. Set AGENT_KEY locally. Keep other integration credentials on the monitor only.
+
+Use a private tunnel. For example, from the monitor machine open a reverse SSH forward to the agent, replacing the example host.
+
+```sh
+ssh -N -R 127.0.0.1:18000:127.0.0.1:8000 user@agent-host
 ```
-microsoft-outage-monitor/
-├── server.py              # Health checks, API and macOS notifications
-├── run.sh                 # Launcher script
-├── README.md              # Documentation
-└── static/
-    ├── index.html         # Page structure
-    ├── styles.css         # Styles, light and dark
-    ├── scene.js           # Three.js response-time scene
-    ├── app.js             # Rendering and controls
-    └── mark.svg           # App icon
-```
+
+On the remote host run `python -m backend.agent` from the project root with the environment activated. Remote reports update the latest regional snapshot only. Local measurements drive the main uptime and alerts.
+
+## Troubleshooting
+
+- **No measurements** — check connectivity, DNS, firewall and certificate trust from the host running the backend. Inspect the service detail for the response or error.
+- **Port busy** — try `PORT=8001 ./run.sh`.
+- **Missing globe** — enable WebGL 2 or use the flat map.
+- **Development** — the React and TypeScript UI uses Vite, Tailwind, Radix Dialog, TanStack Query, Motion, Lucide, ECharts and React Three Fiber. The globe uses world-atlas land geometry. Inter is served locally. The previous version remains available at commit 41301b3. Its server.py, static assets and ignored history.json are independent of v2.
+
+Independent project. Microsoft and its product names belong to their respective owners. Service icons are illustrative.
