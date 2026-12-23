@@ -24,7 +24,14 @@ try {
     await p.setViewportSize({ width, height: 900 });
     for (const name of ["Overview", "Analytics", "Regions", "Incidents"]) {
       await click(name);
+      if (width === 1440 && name === "Analytics") {
+        await p.locator(".morphGhost[inert] canvas").waitFor({
+          state: "attached",
+          timeout: 1500,
+        });
+      }
       await p.waitForTimeout(700);
+      assert.equal(await p.locator(".morphGhost").count(), 0);
       const info = await p.evaluate(() => {
         const rect = (s) => document.querySelector(s).getBoundingClientRect();
         return [
@@ -73,11 +80,13 @@ try {
     await p.locator(".pagePanel").getAttribute("aria-label"),
     "Overview",
   );
+  assert.equal(await p.locator(".morphGhost").count(), 0);
   await p.emulateMedia({ reducedMotion: "reduce" });
   await p.reload();
   await p.locator(".deck").waitFor();
   await p.locator("nav").getByText("Analytics").press("Enter");
   await p.waitForTimeout(90);
+  assert.equal(await p.locator(".morphGhost").count(), 0);
   assert.equal(await p.locator(".pagePanel").count(), 1);
   assert.equal(
     await p.locator(".pagePanel").getAttribute("aria-label"),

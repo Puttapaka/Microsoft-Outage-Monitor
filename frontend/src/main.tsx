@@ -27,15 +27,15 @@ import {
   ArrowUpRight,
   ShieldCheck,
 } from "@phosphor-icons/react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import * as Dialog from "@radix-ui/react-dialog";
 import "@fontsource-variable/geist";
 import "@fontsource/ibm-plex-mono/500.css";
 import "./style.css";
+import { usePageMorph } from "./usePageMorph";
 const Replay = lazy(() => import("./Replay"));
 const Deck = lazy(() => import("./Deck"));
-const loadRelief = () => import("./Relief");
-const Relief = lazy(loadRelief);
+import Relief from "./Relief";
 import { AppIcon } from "./Icons";
 const loadGlobe = () => import("./Globe");
 const Globe = lazy(loadGlobe);
@@ -142,38 +142,68 @@ function Spark({ item }: { item: Service }) {
   );
 }
 function warmPage(name: string) {
-  if (name === "Analytics") void loadRelief();
   if (name === "Regions") void loadGlobe();
 }
 const glide = { duration: 0.32, ease: [0.22, 1, 0.36, 1] as const };
-// The outgoing surface contracts toward the shared boundary and the
-// incoming surface opens from it. Keep the live console outside this mask.
-const closed = (step: number) =>
-  step > 0
-    ? "inset(0% 0% 0% 100% round 120px)"
-    : "inset(0% 100% 0% 0% round 120px)";
-const panels = {
-  enter: (step: number) => ({
-    clipPath: closed(step),
-    scale: 0.976,
-    opacity: 1,
-  }),
-  visible: {
-    clipPath: "inset(0% 0% 0% 0% round 0px)",
-    scale: 1,
-    opacity: 1,
-    transition: { duration: 0.46, ease: [0.58, 0, 0.21, 1] as const },
-  },
-  leave: (step: number) => ({
-    clipPath: closed(-step),
-    scale: 0.976,
-    opacity: 0.35,
-    transition: { duration: 0.42, ease: [0.58, 0, 0.21, 1] as const },
-  }),
+// Four persistent shapes travel from panes to bars, a globe and an alert.
+const marks: Record<string, number[][]> = {
+  Overview: [
+    [1, 1, 10, 10, 0],
+    [13, 1, 10, 10, 0],
+    [1, 13, 10, 10, 0],
+    [13, 13, 10, 10, 0],
+  ],
+  Analytics: [
+    [1, 14, 4, 9, 1],
+    [7, 6, 4, 17, 1],
+    [13, 10, 4, 13, 1],
+    [19, 1, 4, 22, 1],
+  ],
+  Regions: [
+    [1, 1, 22, 22, 11],
+    [6, 1, 12, 22, 6],
+    [1, 9, 22, 6, 3],
+    [11, 1, 2, 22, 1],
+  ],
+  Incidents: [
+    [1, 1, 22, 22, 11],
+    [10.5, 5, 3, 10, 1],
+    [10.5, 16, 3, 3, 1.5],
+    [10.5, 5, 3, 5, 1],
+  ],
 };
+function SectionMark({ page, reduced }: { page: string; reduced: boolean }) {
+  return (
+    <svg className="sectionMark" viewBox="0 0 24 24" aria-hidden="true">
+      {marks[page].map(([x, y, width, height, rx], i) => {
+        const outline = page === "Regions" || (page === "Incidents" && i === 0);
+        return (
+          <motion.rect
+            key={i}
+            initial={false}
+            animate={{
+              x,
+              y,
+              width,
+              height,
+              rx,
+              fillOpacity: outline ? 0 : 1,
+              strokeWidth: outline ? 1.55 : 0,
+            }}
+            fill="currentColor"
+            stroke="currentColor"
+            transition={
+              reduced ? { duration: 0 } : { ...glide, duration: 0.48 }
+            }
+          />
+        );
+      })}
+    </svg>
+  );
+}
 function App() {
   const reduced = useReducedMotion();
-  const [step, direction] = useState(1);
+
   const [away, setAway] = useState(false);
   useEffect(() => {
     const watch = () =>
@@ -195,6 +225,7 @@ function App() {
     [hours, range] = useState(24),
     [q, search] = useState(""),
     [region, select] = useState("India");
+  const morph = usePageMorph(page, reduced);
   useLayoutEffect(() => {
     const el = summary.current;
     const previous = fromHeight.current;
@@ -362,7 +393,7 @@ function App() {
     if (page !== name) {
       fromHeight.current =
         summary.current?.getBoundingClientRect().height ?? null;
-      direction(tabs.indexOf(name) > tabs.indexOf(page) ? 1 : -1);
+      morph.prepare();
       window.scrollTo(0, 0);
     }
     mark("");
@@ -458,27 +489,35 @@ function App() {
               : "Awaiting results"}
         </small>{" "}
       </div>
-      <Suspense fallback={<div className="globe" aria-label="Loading globe" />}>
-        <Globe
-          active={good}
-          selected={region}
-          light={light}
-          open={(n) => {
-            select(n);
-            nav("Regions");
-          }}
-          stats={Object.fromEntries(
-            places.map((name) => [
-              name,
-              readings[name].city +
-                " · " +
-                (readings[name].ms == null
-                  ? reach(readings[name].code)
-                  : ms(readings[name].ms)),
-            ]),
-          )}
-        />
-      </Suspense>
+      <div className="worldChart">
+        <Suspense
+          fallback={
+            <div className="globe" aria-label="Loading globe">
+              <div className="sphere" />
+            </div>
+          }
+        >
+          <Globe
+            active={good}
+            selected={region}
+            light={light}
+            open={(n) => {
+              select(n);
+              nav("Regions");
+            }}
+            stats={Object.fromEntries(
+              places.map((name) => [
+                name,
+                readings[name].city +
+                  " · " +
+                  (readings[name].ms == null
+                    ? reach(readings[name].code)
+                    : ms(readings[name].ms)),
+              ]),
+            )}
+          />
+        </Suspense>
+      </div>
       <div className="sampleDetail">
         <div>
           <small>{point?.city || region}</small>
@@ -668,15 +707,17 @@ function App() {
         )}
         {error && <p role="alert">{error}</p>}
         <div className="title">
-          <motion.h1
-            aria-live="polite"
-            key={page}
-            initial={reduced ? false : { opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={glide}
-          >
-            {page === "Overview" ? "Microsoft 365" : page}
-          </motion.h1>
+          <h1 aria-live="polite">
+            <SectionMark page={page} reduced={!!reduced} />
+            <motion.span
+              key={page}
+              initial={reduced ? false : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={glide}
+            >
+              {page === "Overview" ? "Microsoft 365" : page}
+            </motion.span>
+          </h1>
           <div className="tools">
             {page !== "Regions" && (
               <span className={"live " + (stale ? "Unknown" : "Up")}>
@@ -884,371 +925,349 @@ function App() {
             {liveTitle} ↑
           </button>
         )}
-        <div className="pageWindow">
-          <AnimatePresence mode="popLayout" initial={false} custom={step}>
-            <motion.div
-              key={page}
-              className="pagePanel"
-              custom={step}
-              variants={
-                reduced
-                  ? {
-                      visible: { opacity: 1, x: 0 },
-                      leave: { opacity: 0, transition: { duration: 0 } },
-                    }
-                  : panels
-              }
-              initial={reduced ? false : "enter"}
-              animate="visible"
-              exit="leave"
-              aria-label={page}
-              role="region"
-            >
-              {page === "Overview" && (
-                <>
-                  <div className="metrics">
-                    {metrics.map(([k, v]) => (
-                      <div key={k}>
-                        <small>{k}</small>
-                        <strong>{v}</strong>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="layout">
-                    <section className="card services">
-                      <div className="heading">
-                        <h2>Service index</h2>
-                        <label className="search">
-                          <Search />
-                          <input
-                            placeholder="Search services"
-                            value={q}
-                            onChange={(e) => search(e.target.value)}
-                          />
-                        </label>
-                      </div>
-                      <div className="line labels">
-                        <span>№</span>
-                        <span>Service</span>
-                        <span>Status</span>
-                        <span>
-                          Availability /{" "}
-                          {hours >= 168 ? hours / 24 + "d" : hours + "h"}
-                        </span>
-                        <span>Latency</span>
-                        <span>Uptime</span>
-                        <span>Response trend</span>
-                      </div>
-                      {items
-                        .filter((i) =>
-                          i.name.toLowerCase().includes(q.toLowerCase()),
-                        )
-                        .sort(
-                          (a, b) =>
-                            Number(issues.includes(b)) -
-                            Number(issues.includes(a)),
-                        )
-                        .map((i) => (
-                          <button
-                            key={i.name}
-                            className={
-                              issues.includes(i) ? "line failed" : "line"
-                            }
-                            data-highlight={highlight === i.name}
-                            onPointerEnter={() => mark(i.name)}
-                            onPointerLeave={() => mark("")}
-                            onFocus={() => mark(i.name)}
-                            onBlur={() => mark("")}
-                            onClick={() => show(i.name)}
-                          >
-                            <small>
-                              {String(items.indexOf(i) + 1).padStart(2, "0")}
-                            </small>
-                            <b>
-                              <AppIcon name={i.name} />
-                              {i.name}
-                            </b>
-                            {badge(state(i))}
-                            <span className="strip">
-                              {i.heat.map((v, j) => (
-                                <span
-                                  key={j}
-                                  className={v || "blank"}
-                                  title={
-                                    date(now - hours * 3600 + j * hours * 75) +
-                                    " · " +
-                                    (v || "No samples")
-                                  }
-                                />
-                              ))}
-                            </span>
-                            <span>{stale ? "—" : ms(i.ms)}</span>
-                            <span>{pct(i.uptime)}</span>
-                            <Spark item={i} />
-                            <ChevronRight />
-                          </button>
-                        ))}
-                      {!items.some((i) =>
-                        i.name.toLowerCase().includes(q.toLowerCase()),
-                      ) && <p className="empty">No matching services</p>}
-                    </section>
-                    <aside>
-                      <section className="card">
-                        <div className="heading">
-                          <h2>Recent incidents</h2>
-                          <button onClick={() => nav("Incidents")}>
-                            View all <ChevronRight />
-                          </button>
-                        </div>
-                        {incidentList(d.incidents.slice(0, 2))}
-                      </section>
-                      <button
-                        className="box w-full"
-                        onClick={() => show("Simulation")}
-                      >
-                        <FlaskConical />
-                        Simulate outage
-                      </button>
-                    </aside>
-                  </div>
-                </>
-              )}
-              {page === "Regions" && (
-                <div className="layout regions">
-                  {globe}
-                  <section className="card pad">
-                    <div className="regionalControls">
-                      <h2>Regional response</h2>
-                      <select
-                        aria-label="Regional service"
-                        value={target}
-                        onChange={(e) => chooseTarget(e.target.value)}
-                      >
-                        {items.map((i) => (
-                          <option key={i.name}>{i.name}</option>
-                        ))}
-                      </select>
+        <div className="pageWindow" ref={morph.root}>
+          <div key={page} className="pagePanel" aria-label={page} role="region">
+            {page === "Overview" && (
+              <>
+                <div className="metrics">
+                  {metrics.map(([k, v]) => (
+                    <div key={k}>
+                      <small>{k}</small>
+                      <strong>{v}</strong>
                     </div>
-                    <div className="sampleMeta" role="status">
-                      {sample ? (
-                        <a
-                          href={
-                            "https://api.globalping.io/v1/measurements/" +
-                            encodeURIComponent(sample.id)
-                          }
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Globalping <ArrowUpRight />
-                        </a>
-                      ) : (
-                        <span>Globalping</span>
-                      )}
+                  ))}
+                </div>
+                <div className="layout">
+                  <section className="card services">
+                    <div className="heading">
+                      <h2>Service index</h2>
+                      <label className="search">
+                        <Search />
+                        <input
+                          placeholder="Search services"
+                          value={q}
+                          onChange={(e) => search(e.target.value)}
+                        />
+                      </label>
+                    </div>
+                    <div className="line labels">
+                      <span>№</span>
+                      <span>Service</span>
+                      <span>Status</span>
                       <span>
-                        {network.isError
-                          ? network.error.message
-                          : expired
-                            ? "Sample expired"
-                            : !sample
-                              ? "Measuring 8 locations…"
-                              : age +
-                                "s ago · " +
-                                (age >= 135 ? "Refreshing…" : "135s interval")}
+                        Availability /{" "}
+                        {hours >= 168 ? hours / 24 + "d" : hours + "h"}
                       </span>
+                      <span>Latency</span>
+                      <span>Uptime</span>
+                      <span>Response trend</span>
                     </div>
-                    <div className="countries">
-                      {countries.map((n) => {
-                        const v = readings[n];
-                        return (
-                          <button
-                            key={n}
-                            aria-pressed={region === n}
-                            onClick={() => select(n)}
-                          >
-                            <span>
-                              <b>{n}</b>
-                              <small>
-                                {v?.city ||
-                                  (network.isLoading
-                                    ? "Checking…"
-                                    : "Unavailable")}
-                              </small>
-                            </span>
-                            <span className="meter" aria-hidden="true">
+                    {items
+                      .filter((i) =>
+                        i.name.toLowerCase().includes(q.toLowerCase()),
+                      )
+                      .sort(
+                        (a, b) =>
+                          Number(issues.includes(b)) -
+                          Number(issues.includes(a)),
+                      )
+                      .map((i) => (
+                        <button
+                          key={i.name}
+                          className={
+                            issues.includes(i) ? "line failed" : "line"
+                          }
+                          data-highlight={highlight === i.name}
+                          onPointerEnter={() => mark(i.name)}
+                          onPointerLeave={() => mark("")}
+                          onFocus={() => mark(i.name)}
+                          onBlur={() => mark("")}
+                          onClick={() => show(i.name)}
+                        >
+                          <small>
+                            {String(items.indexOf(i) + 1).padStart(2, "0")}
+                          </small>
+                          <b>
+                            <AppIcon name={i.name} />
+                            {i.name}
+                          </b>
+                          {badge(state(i))}
+                          <span className="strip">
+                            {i.heat.map((v, j) => (
                               <span
-                                style={{
-                                  width: ((v?.ms ?? 0) / peak) * 100 + "%",
-                                }}
+                                key={j}
+                                className={v || "blank"}
+                                title={
+                                  date(now - hours * 3600 + j * hours * 75) +
+                                  " · " +
+                                  (v || "No samples")
+                                }
                               />
-                            </span>
+                            ))}
+                          </span>
+                          <span>{stale ? "—" : ms(i.ms)}</span>
+                          <span>{pct(i.uptime)}</span>
+                          <Spark item={i} />
+                          <ChevronRight />
+                        </button>
+                      ))}
+                    {!items.some((i) =>
+                      i.name.toLowerCase().includes(q.toLowerCase()),
+                    ) && <p className="empty">No matching services</p>}
+                  </section>
+                  <aside>
+                    <section className="card">
+                      <div className="heading">
+                        <h2>Recent incidents</h2>
+                        <button onClick={() => nav("Incidents")}>
+                          View all <ChevronRight />
+                        </button>
+                      </div>
+                      {incidentList(d.incidents.slice(0, 2))}
+                    </section>
+                    <button
+                      className="box w-full"
+                      onClick={() => show("Simulation")}
+                    >
+                      <FlaskConical />
+                      Simulate outage
+                    </button>
+                  </aside>
+                </div>
+              </>
+            )}
+            {page === "Regions" && (
+              <div className="layout regions">
+                {globe}
+                <section className="card pad">
+                  <div className="regionalControls">
+                    <h2>Regional response</h2>
+                    <select
+                      aria-label="Regional service"
+                      value={target}
+                      onChange={(e) => chooseTarget(e.target.value)}
+                    >
+                      {items.map((i) => (
+                        <option key={i.name}>{i.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="sampleMeta" role="status">
+                    {sample ? (
+                      <a
+                        href={
+                          "https://api.globalping.io/v1/measurements/" +
+                          encodeURIComponent(sample.id)
+                        }
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Globalping <ArrowUpRight />
+                      </a>
+                    ) : (
+                      <span>Globalping</span>
+                    )}
+                    <span>
+                      {network.isError
+                        ? network.error.message
+                        : expired
+                          ? "Sample expired"
+                          : !sample
+                            ? "Measuring 8 locations…"
+                            : age +
+                              "s ago · " +
+                              (age >= 135 ? "Refreshing…" : "135s interval")}
+                    </span>
+                  </div>
+                  <div className="countries">
+                    {countries.map((n) => {
+                      const v = readings[n];
+                      return (
+                        <button
+                          key={n}
+                          aria-pressed={region === n}
+                          onClick={() => select(n)}
+                        >
+                          <span>
+                            <b>{n}</b>
+                            <small>
+                              {v?.city ||
+                                (network.isLoading
+                                  ? "Checking…"
+                                  : "Unavailable")}
+                            </small>
+                          </span>
+                          <span className="meter" aria-hidden="true">
                             <span
-                              className={
-                                v
-                                  ? v.code && v.code < 400
-                                    ? "Up"
-                                    : v.code && v.code < 500
-                                      ? "Slow"
-                                      : "Down"
-                                  : "Unknown"
-                              }
-                            >
-                              {v ? ms(v.ms) : "—"}
-                              <small>
-                                {v
-                                  ? v.code
-                                    ? "HTTP " + v.code
-                                    : "No response"
-                                  : ""}
-                              </small>
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <details open={!!result || undefined}>
-                      <summary>
-                        Private agents · {reported.length} reporting
-                      </summary>
-                      {result ? (
-                        <>
-                          <p>
-                            {region} ·{" "}
-                            {reports[region]
-                              ? date(reports[region])
-                              : "Reporting"}
-                          </p>
-                          {items.map((i) => {
-                            const v = result[i.name];
-                            return (
-                              <button
-                                key={i.name}
-                                className="compare"
-                                onPointerEnter={() => mark(i.name)}
-                                onPointerLeave={() => mark("")}
-                                onClick={() => show(i.name)}
-                              >
-                                <b>{i.name}</b>
-                                <span>Local {stale ? "—" : ms(i.ms)}</span>
-                                <span>
-                                  {v?.code
-                                    ? "HTTP " + v.code + " · " + ms(v.ms)
-                                    : "No response"}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </>
-                      ) : (
+                              style={{
+                                width: ((v?.ms ?? 0) / peak) * 100 + "%",
+                              }}
+                            />
+                          </span>
+                          <span
+                            className={
+                              v
+                                ? v.code && v.code < 400
+                                  ? "Up"
+                                  : v.code && v.code < 500
+                                    ? "Slow"
+                                    : "Down"
+                                : "Unknown"
+                            }
+                          >
+                            {v ? ms(v.ms) : "—"}
+                            <small>
+                              {v
+                                ? v.code
+                                  ? "HTTP " + v.code
+                                  : "No response"
+                                : ""}
+                            </small>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <details open={!!result || undefined}>
+                    <summary>
+                      Private agents · {reported.length} reporting
+                    </summary>
+                    {result ? (
+                      <>
                         <p>
-                          {region in reports
-                            ? "Last report " +
-                              date(reports[region]) +
-                              ". No current measurements."
-                            : "No private agent in " +
-                              region +
-                              ". Public checks run independently."}
+                          {region} ·{" "}
+                          {reports[region]
+                            ? date(reports[region])
+                            : "Reporting"}
                         </p>
-                      )}
+                        {items.map((i) => {
+                          const v = result[i.name];
+                          return (
+                            <button
+                              key={i.name}
+                              className="compare"
+                              onPointerEnter={() => mark(i.name)}
+                              onPointerLeave={() => mark("")}
+                              onClick={() => show(i.name)}
+                            >
+                              <b>{i.name}</b>
+                              <span>Local {stale ? "—" : ms(i.ms)}</span>
+                              <span>
+                                {v?.code
+                                  ? "HTTP " + v.code + " · " + ms(v.ms)
+                                  : "No response"}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </>
+                    ) : (
                       <p>
-                        To monitor all ten services from a fixed location,
-                        follow the agent instructions in the README.
-                      </p>
-                    </details>
-                    <h2>Microsoft tenant health</h2>
-                    {d.tenant?.map((t) => <p key={t}>{t}</p>) || (
-                      <p>
-                        Connect Microsoft Graph in .env to see official service
-                        status.
+                        {region in reports
+                          ? "Last report " +
+                            date(reports[region]) +
+                            ". No current measurements."
+                          : "No private agent in " +
+                            region +
+                            ". Public checks run independently."}
                       </p>
                     )}
-                  </section>
-                </div>
-              )}
-              {page === "Incidents" && (
-                <section className="card">
-                  <div className="heading">
-                    <h2>
-                      {active.length} open · {recent.length} started in range
-                    </h2>
-                    <a href="/api/incidents.csv">Export CSV ↓</a>
-                  </div>
-                  {sim && (
-                    <p className="eventNote">
-                      The {sim} simulation is excluded from incident history.
+                    <p>
+                      To monitor all ten services from a fixed location, follow
+                      the agent instructions in the README.
+                    </p>
+                  </details>
+                  <h2>Microsoft tenant health</h2>
+                  {d.tenant?.map((t) => <p key={t}>{t}</p>) || (
+                    <p>
+                      Connect Microsoft Graph in .env to see official service
+                      status.
                     </p>
                   )}
-                  {incidentList([...active, ...recent.filter((i) => i.end)])}
                 </section>
-              )}
-              {page === "Analytics" && (
-                <section className="card pad">
-                  <h2>Response history</h2>
-                  <div className="history">
-                    {" "}
-                    {stale ? (
-                      <p className="pending">
-                        Waiting for fresh response times
-                      </p>
-                    ) : (
-                      <Suspense
-                        fallback={
-                          <p className="pending">Drawing response history…</p>
-                        }
-                      >
-                        <Relief
-                          items={items}
-                          open={show}
-                          light={light}
-                          highlight={highlight}
-                          mark={mark}
-                        />
-                      </Suspense>
-                    )}
-                  </div>
-                  <h2>Availability & response time</h2>
-                  <p>
-                    Mean recovery time ·{" "}
-                    {resolved.length
-                      ? avg(resolved.map((i) => (i.end - i.start) / 60)) +
-                        " min"
-                      : "No resolved incidents"}
-                    　 /　48 intervals, oldest first. Gray indicates missing or
-                    unknown data.
+              </div>
+            )}
+            {page === "Incidents" && (
+              <section className="card">
+                <div className="heading">
+                  <h2>
+                    {active.length} open · {recent.length} started in range
+                  </h2>
+                  <a href="/api/incidents.csv">Export CSV ↓</a>
+                </div>
+                {sim && (
+                  <p className="eventNote">
+                    The {sim} simulation is excluded from incident history.
                   </p>
-                  {items.map((i) => (
-                    <button
-                      key={i.name}
-                      onPointerEnter={() => mark(i.name)}
-                      onPointerLeave={() => mark("")}
-                      onFocus={() => mark(i.name)}
-                      onBlur={() => mark("")}
-                      data-highlight={highlight === i.name}
-                      className="analysis"
-                      onClick={() => show(i.name)}
+                )}
+                {incidentList([...active, ...recent.filter((i) => i.end)])}
+              </section>
+            )}
+            {page === "Analytics" && (
+              <section className="card pad">
+                <h2>Response history</h2>
+                <div className="history">
+                  {" "}
+                  {stale ? (
+                    <p className="pending">Waiting for fresh response times</p>
+                  ) : (
+                    <Suspense
+                      fallback={
+                        <p className="pending">Drawing response history…</p>
+                      }
                     >
-                      <b>
-                        {i.name} · {pct(i.uptime)}
-                      </b>{" "}
-                      Average {ms(i.avg)}　 P95 {ms(i.p95)}　 P99 {ms(i.p99)}
-                      <div className="flex gap-1">
-                        {i.heat.map((s, j) => (
-                          <span
-                            className={s || "Unknown"}
-                            key={j}
-                            title={
-                              date(now - hours * 3600 + j * hours * 75) +
-                              " · " +
-                              (s || "No samples")
-                            }
-                          />
-                        ))}
-                      </div>
-                    </button>
-                  ))}
-                </section>
-              )}
-            </motion.div>
-          </AnimatePresence>
+                      <Relief
+                        items={items}
+                        open={show}
+                        light={light}
+                        highlight={highlight}
+                        mark={mark}
+                      />
+                    </Suspense>
+                  )}
+                </div>
+                <h2>Availability & response time</h2>
+                <p>
+                  Mean recovery time ·{" "}
+                  {resolved.length
+                    ? avg(resolved.map((i) => (i.end - i.start) / 60)) + " min"
+                    : "No resolved incidents"}
+                  　 /　48 intervals, oldest first. Gray indicates missing or
+                  unknown data.
+                </p>
+                {items.map((i) => (
+                  <button
+                    key={i.name}
+                    onPointerEnter={() => mark(i.name)}
+                    onPointerLeave={() => mark("")}
+                    onFocus={() => mark(i.name)}
+                    onBlur={() => mark("")}
+                    data-highlight={highlight === i.name}
+                    className="analysis"
+                    onClick={() => show(i.name)}
+                  >
+                    <b>
+                      {i.name} · {pct(i.uptime)}
+                    </b>{" "}
+                    Average {ms(i.avg)}　 P95 {ms(i.p95)}　 P99 {ms(i.p99)}
+                    <div className="flex gap-1">
+                      {i.heat.map((s, j) => (
+                        <span
+                          className={s || "Unknown"}
+                          key={j}
+                          title={
+                            date(now - hours * 3600 + j * hours * 75) +
+                            " · " +
+                            (s || "No samples")
+                          }
+                        />
+                      ))}
+                    </div>
+                  </button>
+                ))}
+              </section>
+            )}
+          </div>
         </div>
         <footer>
           Outage Sentinel 2.0　 ·　 HTTP reachability from this host　 ·　

@@ -344,6 +344,11 @@ function Relief({ items, light, open, highlight, mark }: Props) {
           viewBox={"0 0 " + W + " " + H}
           aria-label="Service latency. Use arrow keys to rotate and Enter to inspect the focused service."
         >
+          <defs>
+            {rows.slice(-10).map((r, i) => (
+              <path key={i} className="profile" d={trace(r)} />
+            ))}
+          </defs>
           {fallback &&
             rows.map((r, k) => (
               <path

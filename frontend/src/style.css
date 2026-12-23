@@ -161,38 +161,15 @@ footer {
   text-transform: uppercase;
   letter-spacing: 0.055em;
 }
-main:has(.console:not(.short)) .title h1 {
+.title h1 {
   display: flex;
-  gap: 11px;
   align-items: center;
+  gap: 11px;
 }
-main:has(.console:not(.short)) .title h1:before {
-  content: "";
-  width: 17px;
-  height: 17px;
-  background: var(--fg);
-  clip-path: polygon(
-    0 0,
-    46% 0,
-    46% 46%,
-    54% 46%,
-    54% 0,
-    100% 0,
-    100% 46%,
-    54% 46%,
-    54% 54%,
-    100% 54%,
-    100% 100%,
-    54% 100%,
-    54% 54%,
-    46% 54%,
-    46% 100%,
-    0 100%,
-    0 54%,
-    46% 54%,
-    46% 46%,
-    0 46%
-  );
+.sectionMark {
+  width: 0.74em;
+  height: 0.74em;
+  flex: none;
 }
 .box,
 select,
@@ -1703,9 +1680,6 @@ nav button:focus-visible,
 .pagePanel {
   transform-origin: 50% 0;
 }
-.pageWindow > .pagePanel:not(:last-child) {
-  pointer-events: none;
-}
 .deck.compact,
 .console.short .deck.compact {
   aspect-ratio: 1000/242;
@@ -1727,4 +1701,16 @@ nav button:focus-visible,
     max-height: calc(2cqw * var(--label-opacity, 1));
     overflow: clip;
   }
+}
+.morphGhost {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  overflow: hidden;
+}
+.morphGhost canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
 }
