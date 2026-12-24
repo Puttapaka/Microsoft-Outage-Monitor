@@ -393,13 +393,45 @@ def apply_probe_result(service_id, result):
 
 
 HISTORY_LEN = 60
+HISTORY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'history.json')
 
 
-def record_sample(svc):
+def record_sample(svc, unknown=False):
     """Append a status/latency sample for uptime bars & sparklines. Caller holds state_lock."""
     hist = svc.setdefault("history", [])
-    hist.append({"t": datetime.now().strftime("%H:%M:%S"), "s": svc["status"], "l": svc.get("latency_ms")})
+    hist.append({
+        "ts": int(time.time() * 1000),
+        "s": "unknown" if unknown else svc["status"],
+        "l": None if unknown else svc.get("latency_ms"),
+        "sim": bool(svc.get("is_simulated")),
+    })
     del hist[:-HISTORY_LEN]
+
+
+def save_history():
+    """Keep real readings (not simulated ones) across restarts."""
+    with state_lock:
+        snapshot = {k: [h for h in v.get("history", []) if not h.get("sim")] for k, v in SERVICES.items()}
+    tmp = HISTORY_FILE + ".tmp"
+    try:
+        with open(tmp, "w") as f:
+            json.dump(snapshot, f)
+        os.replace(tmp, HISTORY_FILE)
+    except OSError as e:
+        print(f"[History not saved]: {e}", file=sys.stderr)
+
+
+def load_history():
+    try:
+        with open(HISTORY_FILE) as f:
+            saved = json.load(f)
+        for k, hist in saved.items():
+            if k in SERVICES:
+                SERVICES[k]["history"] = hist[-HISTORY_LEN:]
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, AttributeError, TypeError) as e:
+        print(f"[History not loaded]: {e}", file=sys.stderr)
 
 
 def probe_service(service_id, target_region=None):
@@ -410,7 +442,8 @@ def probe_service(service_id, target_region=None):
     if svc.get("is_simulated") or not has_outbound_network():
         with state_lock:
             svc["last_checked"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            record_sample(svc)
+            # No network here means we cannot tell, so don't record it as "up"
+            record_sample(svc, unknown=not svc.get("is_simulated"))
         return
     result = _http_probe(svc["url"])
     with state_lock:
@@ -459,6 +492,8 @@ def set_service_outage(service_id, status, title, details="", severity="major", 
         "details": details or f"Users report disruption accessing {svc['name']} web endpoint in {region_display}.",
         "created_at": now_iso,
         "is_active": True,
+        "is_simulated": is_simulated,
+        "resolved_at": None,
         "impact": "High" if severity == "major" else "Medium",
         "affected_features": [
             "Web App Access",
@@ -526,13 +561,11 @@ def record_incident_resolution(service_id, region_code=None, reason="Service res
             r["status"] = "operational"
             r["incident"] = None
 
-    if svc["status"] == "operational":
-        for inc in svc["incidents"]:
+    resolved_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    for inc in svc["incidents"]:
+        if inc["is_active"] and (svc["status"] == "operational" or inc["region_code"] == region_code):
             inc["is_active"] = False
-    elif region_code:
-        for inc in svc["incidents"]:
-            if inc.get("region_code") == region_code:
-                inc["is_active"] = False
+            inc["resolved_at"] = resolved_at
 
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     notif = {
@@ -564,6 +597,7 @@ def check_all_services():
         APP_CONFIG["last_global_check"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     with ThreadPoolExecutor(max_workers=len(SERVICES)) as pool:
         list(pool.map(probe_service, list(SERVICES)))
+    save_history()
 
 
 def background_monitor_loop():
@@ -616,6 +650,7 @@ class OutageHandler(BaseHTTPRequestHandler):
             self.send_json_response({
                 "status": "ok",
                 "config": APP_CONFIG,
+                "network_ok": _NET_CACHE["ok"] is not False,
                 "regions": REGIONS,
                 "services": list(SERVICES.values()),
                 "notifications": NOTIFICATIONS_HISTORY[:40],
@@ -693,10 +728,10 @@ class OutageHandler(BaseHTTPRequestHandler):
         elif path == '/api/reset':
             with state_lock:
                 for s_id, s in SERVICES.items():
-                    if s["status"] == "operational" and not s.get("is_simulated"):
+                    if not s.get("is_simulated"):  # never mark a real outage as resolved
                         continue
-                    record_incident_resolution(s_id, None, "Manually cleared/reset to operational across all server locations")
-            self.send_json_response({"status": "ok", "message": "All services and regions reset to operational"})
+                    record_incident_resolution(s_id, None, "Simulation ended")
+            self.send_json_response({"status": "ok", "message": "Simulations ended"})
 
         elif path == '/api/test-notification':
             test_type = data.get('type', 'teams-web')
@@ -796,6 +831,7 @@ class OutageHandler(BaseHTTPRequestHandler):
         elif path == '/api/notifications/clear':
             with state_lock:
                 NOTIFICATIONS_HISTORY.clear()
+                INCIDENT_HISTORY[:] = [i for i in INCIDENT_HISTORY if i["is_active"]]
             self.send_json_response({"status": "ok", "message": "Notification log cleared"})
 
         else:
@@ -839,6 +875,7 @@ def run_server():
     print(f" * Server Locations: 🇮🇳 India, 🇦🇪 UAE, 🇺🇸 USA, 🇬🇧 UK, 🇩🇪 EU, 🇸🇬 SG, 🇦🇺 AU, 🇯🇵 JP")
     print(f" * Native macOS desktop notifications & Web Audio enabled")
     
+    load_history()
     monitor_thread = threading.Thread(target=background_monitor_loop, daemon=True)
     monitor_thread.start()
 
